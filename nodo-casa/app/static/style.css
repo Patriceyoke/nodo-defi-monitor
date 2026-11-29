@@ -71,7 +71,7 @@ p { margin: 0.25rem 0; }
 
 .lead { font-size: 1.15rem; margin: 0.7rem 0 0; }
 
-a.tile, a.row, .card {
+a.tile, a.row, div.job-row, .card {
   background: #fffdf9;
   border: 1px solid rgba(28, 25, 21, 0.12);
   border-radius: 18px;
@@ -86,7 +86,7 @@ a.tile, .card {
   padding: 1.05rem 1.1rem 1.1rem;
 }
 
-a.row {
+a.row, div.job-row {
   display: flex;
   align-items: center;
   gap: 0.85rem;
@@ -412,3 +412,15 @@ a:focus, button:focus {
   outline: 3px solid #1e6b45;
   outline-offset: 3px;
 }
+
+a.back {
+  display: inline-block;
+  margin: 0 0 0.85rem;
+  color: #1c1915;
+  font-weight: 700;
+  text-decoration: none;
+  font-size: 1.15rem;
+}
+
+div.job-row { cursor: default; }
+div.job-row + a.button { margin-top: 0; margin-bottom: 1rem; }

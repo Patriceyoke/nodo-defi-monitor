@@ -549,6 +549,8 @@ def ensure_storage() -> None:
         _backfill_tx_categories(conn)
         _drop_probe_schema(conn)
         _ensure_canonical_cards(conn)
+        import vehicles as _vehicles
+        _vehicles.ensure_tables(conn)
 
 
 def _due_text(payload: dict) -> str:

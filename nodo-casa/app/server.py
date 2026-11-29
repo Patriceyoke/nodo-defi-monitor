@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 import logic
+import vehicles
 
 PORT = 8795
 STATIC = Path(__file__).resolve().parent / "static"
@@ -282,12 +283,125 @@ def _secondary(view: dict) -> str:
     return ""
 
 
+def page_vehicles_block() -> str:
+    fleet = vehicles.list_vehicles()
+    parts = ['<h2 class="strip">Veicoli</h2>']
+    if not fleet:
+        parts.append('<p class="quiet">Nessun veicolo.</p>')
+        return "".join(parts)
+    for item in fleet:
+        bits = []
+        if item["plate_label"]:
+            bits.append(item["plate_label"])
+        if item["km_label"]:
+            bits.append(item["km_label"])
+        count = item["open_count"]
+        if count == 1:
+            bits.append("1 consigliata")
+        else:
+            bits.append(f"{count} consigliate")
+        sub = " · ".join(bits)
+        parts.append(
+            f'<a class="row" href="/garage/v/{esc(item["external_id"])}">'
+            f'<span class="mark">{ICONS["garage"]}</span>'
+            f'<span class="row-copy"><strong>{esc(item["name"])}</strong>'
+            f'<span class="sub">{esc(sub)}</span></span></a>'
+        )
+    return "".join(parts)
+
+
+def page_vehicle(detail: dict) -> str:
+    item = detail["vehicle"]
+    bits = []
+    if item["plate_label"]:
+        bits.append(item["plate_label"])
+    if item["km_label"]:
+        km = item["km_label"]
+        if item["odometer_label"]:
+            km += " al " + item["odometer_label"]
+        bits.append(km)
+    if item["tax_label"]:
+        bits.append("bollo " + item["tax_label"])
+    head = (
+        '<p><a class="back" href="/garage">Indietro</a></p>'
+        '<article class="card">'
+        f'<span class="tile-top"><span class="mark">{ICONS["garage"]}</span>'
+        f"<h1>{esc(item['name'])}</h1></span>"
+        + (f'<p class="lead">{esc(" · ".join(bits))}</p>' if bits else "")
+        + "</article>"
+    )
+    blocks = [head, '<h2 class="strip">Consigliato</h2>']
+    if not detail["open"]:
+        blocks.append('<p class="quiet">Niente in sospeso.</p>')
+    else:
+        for job in detail["open"]:
+            status = pill(job["priority"] or "", job["color"] or "")
+            due = f'<span class="sub">{esc(job["due_label"])}</span>' if job["due_label"] else ""
+            note = f'<span class="sub">{esc(job["note"])}</span>' if job["note"] else ""
+            href = (
+                f'/garage/v/{esc(item["external_id"])}/jobs/'
+                f'{esc(job["external_id"])}/conferma'
+            )
+            blocks.append(
+                '<div class="row job-row">'
+                f'<span class="mark">{ICONS["garage"]}</span>'
+                f'<span class="row-copy"><strong>{esc(job["title"])}</strong>'
+                f"{due}{note}{status}</span></div>"
+                f'<a class="button" href="{href}">Segna fatto</a>'
+            )
+    blocks.append('<h2 class="strip">Storia</h2>')
+    if not detail["done"]:
+        blocks.append('<p class="quiet">Nessun intervento.</p>')
+    else:
+        for job in detail["done"]:
+            bits = [b for b in (job["date_label"], job["km_label"], job["shop"], job["total_label"]) if b]
+            lines = "".join(f"<li>{esc(line)}</li>" for line in job["items"])
+            extra = f'<ul class="history">{lines}</ul>' if lines else ""
+            sub = f'<span class="sub">{esc(" · ".join(bits))}</span>' if bits else ""
+            blocks.append(
+                '<div class="row job-row">'
+                f'<span class="mark">{ICONS["garage"]}</span>'
+                f'<span class="row-copy"><strong>{esc(job["title"])}</strong>'
+                f"{sub}{extra}</span></div>"
+            )
+    if detail["warranties"]:
+        blocks.append('<h2 class="strip">Garanzie</h2>')
+        for item_w in detail["warranties"]:
+            sub = f'<span class="sub">{esc(item_w["until_label"])}</span>' if item_w["until_label"] else ""
+            blocks.append(
+                '<div class="row job-row">'
+                f'<span class="mark">{ICONS["garage"]}</span>'
+                f'<span class="row-copy"><strong>{esc(item_w["title"])}</strong>{sub}</span></div>'
+            )
+    return layout(item["name"], "".join(blocks), "garage")
+
+
+def page_vehicle_confirm(detail: dict, job: dict) -> str:
+    href = (
+        f'/garage/v/{esc(detail["vehicle"]["external_id"])}/jobs/'
+        f'{esc(job["external_id"])}/fatto'
+    )
+    cancel = f'/garage/v/{esc(detail["vehicle"]["external_id"])}'
+    body = (
+        '<article class="card">'
+        f'<span class="tile-top"><span class="mark">{ICONS["garage"]}</span>'
+        "<h1>Segnare come fatto?</h1></span>"
+        f'<p class="lead">{esc(job["title"])}</p></article>'
+        f'<form method="post" action="{href}">'
+        '<button type="submit">Conferma</button></form>'
+        f'<a class="button secondary" href="{cancel}">Annulla</a>'
+    )
+    return layout("Segnare come fatto?", body, "garage")
+
+
 def page_section(section: str) -> str:
     name = logic.SECTION_NAMES[section]
     items = logic.section_items(section)
+    prefix = page_vehicles_block() if section == "garage" else ""
     if not items:
         body = (
-            '<div class="empty-hero">'
+            prefix
+            + '<div class="empty-hero">'
             f'<span class="mark">{ICONS[section]}</span>'
             f"<h1>{esc(name)}</h1>"
             '<p class="empty">Ancora vuoto.</p>'
@@ -314,7 +428,7 @@ def page_section(section: str) -> str:
             f'{pill(status, color)}{_rincaro_badge(view)}</span></a>'
         )
 
-    rows = [f"<h1>{esc(name)}</h1>"]
+    rows = [prefix, f"<h1>{esc(name)}</h1>"] if prefix else [f"<h1>{esc(name)}</h1>"]
     open_items = [view for view in items if not view.get("paid_this_month")]
     paid_items = [view for view in items if view.get("paid_this_month")]
     rows.extend(row_html(view) for view in open_items)
@@ -884,6 +998,49 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/impostazioni":
             self._html(200, page_settings())
             return
+        if path == "/api/vehicles":
+            if not self._write_allowed():
+                self._json(401, {"error": "unauthorized"})
+                return
+            self._json(200, {"vehicles": vehicles.list_vehicles()})
+            return
+        if path.startswith("/api/vehicles/"):
+            if not self._write_allowed():
+                self._json(401, {"error": "unauthorized"})
+                return
+            external_id = unquote(path.removeprefix("/api/vehicles/").strip("/"))
+            if not external_id or "/" in external_id:
+                self._json(404, {"error": "non trovato"})
+                return
+            detail = vehicles.get_vehicle(external_id)
+            if detail is None:
+                self._json(404, {"error": "non trovato"})
+                return
+            self._json(200, detail)
+            return
+        if path.startswith("/garage/v/"):
+            rest = unquote(path.removeprefix("/garage/v/"))
+            vehicle_id, _, tail = rest.partition("/")
+            if not vehicle_id:
+                self._html(404, layout("Non trovato", "<p>Non trovato.</p>", "garage"))
+                return
+            if tail.startswith("jobs/") and tail.endswith("/conferma"):
+                job_id = tail.removeprefix("jobs/").removesuffix("/conferma").strip("/")
+                found = vehicles.get_open_job(vehicle_id, job_id)
+                if found is None:
+                    self._html(404, layout("Non trovato", "<p>Non trovato.</p>", "garage"))
+                    return
+                self._html(200, page_vehicle_confirm({"vehicle": found["vehicle"]}, found["job"]))
+                return
+            if tail:
+                self._html(404, layout("Non trovato", "<p>Non trovato.</p>", "garage"))
+                return
+            detail = vehicles.get_vehicle(vehicle_id)
+            if detail is None:
+                self._html(404, layout("Non trovato", "<p>Non trovato.</p>", "garage"))
+                return
+            self._html(200, page_vehicle(detail))
+            return
         if path.strip("/") in logic.SECTIONS:
             self._html(200, page_section(path.strip("/")))
             return
@@ -1002,6 +1159,45 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": "non trovato"})
                 return
             self._json(200, saved)
+            return
+        if path == "/api/vehicles/import":
+            if not self._write_allowed():
+                self._read_body()
+                self._json(401, {"error": "unauthorized"})
+                return
+            result = vehicles.import_vehicles(self._json_body())
+            self._json(200, result)
+            return
+        if path.startswith("/api/vehicles/") and "/jobs/" in path and path.endswith("/done"):
+            if not self._write_allowed():
+                self._read_body()
+                self._json(401, {"error": "unauthorized"})
+                return
+            rest = unquote(path.removeprefix("/api/vehicles/").removesuffix("/done").strip("/"))
+            vehicle_id, sep, job_part = rest.partition("/jobs/")
+            if not sep or not vehicle_id or not job_part or "/" in vehicle_id or "/" in job_part:
+                self._read_body()
+                self._json(404, {"error": "non trovato"})
+                return
+            self._read_body()
+            detail = vehicles.mark_job_done(vehicle_id, job_part)
+            if detail is None:
+                self._json(404, {"error": "non trovato"})
+                return
+            self._json(200, detail)
+            return
+        if path.startswith("/garage/v/") and path.endswith("/fatto"):
+            rest = unquote(path.removeprefix("/garage/v/").removesuffix("/fatto").strip("/"))
+            vehicle_id, sep, job_part = rest.partition("/jobs/")
+            self._read_body()
+            if not sep or not vehicle_id or not job_part:
+                self._html(404, layout("Non trovato", "<p>Non trovato.</p>", "garage"))
+                return
+            detail = vehicles.mark_job_done(vehicle_id, job_part)
+            if detail is None:
+                self._html(404, layout("Non trovato", "<p>Non trovato.</p>", "garage"))
+                return
+            self._redirect(f"/garage/v/{quote(vehicle_id)}")
             return
         if path == "/api/import":
             if not self._write_allowed():

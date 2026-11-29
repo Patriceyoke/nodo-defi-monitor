@@ -10,7 +10,9 @@ Altrimenti, sull'Umbrel: **App Store → tre puntini → Community App Stores** 
 
 Poi installa **Casa Viale** (id `nodo-casa`, porta 8795).
 
-Umbrel scarica `ghcr.io/patriceyoke/nodo-casa:1.2.6`. Il proxy punta al contenitore `nodo-casa_web_1`.
+Umbrel scarica `ghcr.io/patriceyoke/nodo-casa:1.2.7`. Il proxy punta al contenitore `nodo-casa_web_1`.
+
+In Garage, sopra le scadenze, c'è il blocco Veicoli. I mezzi e i lavori arrivano da `POST /api/vehicles/import` (stesso controllo di `POST /api/import`). Il database nasce vuoto: nel repository non ci sono targhe, nomi, km o officine.
 
 Dopo «Segna pagato» o «Segna fatto», le scadenze non mensili passano alla data successiva. Un rincaro oltre la soglia (di solito +15%) compare in home. La home elenca anche, entro 90 giorni, il visto, il rapporto dei 90 giorni e i documenti in scadenza. Spese mostra le categorie in baht e, accanto, ogni carta nella sua valuta. Baht e dollari non si sommano. Le ultime quattro cifre restano nel database per il confronto degli estratti, e non compaiono nelle pagine né in `GET /api/export`.
 
