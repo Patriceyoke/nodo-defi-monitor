@@ -22,6 +22,10 @@ body {
   padding: 1.35rem 1.15rem 6.75rem;
 }
 
+.wrap-spese {
+  max-width: 56rem;
+}
+
 header { margin: 0 0 1.15rem; }
 
 header a {
@@ -249,9 +253,15 @@ a.settings {
   font-size: 0.95rem;
 }
 
-.toggle { display: flex; gap: 0.8rem; margin: 0.6rem 0; }
-.toggle a { color: #1c1915; font-weight: 750; text-decoration: none; min-height: 2.5rem; }
+.toggle { display: flex; flex-wrap: wrap; gap: 0.8rem; margin: 0.6rem 0; align-items: center; }
+.toggle a { color: #1c1915; font-weight: 750; text-decoration: none; min-height: 2.5rem; display: inline-flex; align-items: center; }
 .toggle a.on { color: #1e6b45; text-decoration: underline; }
+.toggle a.toggle-side {
+  margin-left: auto;
+  color: #5c5346;
+  font-weight: 650;
+  font-size: 0.95rem;
+}
 
 .donut { width: 9rem; height: 9rem; display: block; margin: 0.6rem auto; }
 
@@ -259,6 +269,92 @@ a.settings {
 @media (min-width: 720px) {
   .spese-split { grid-template-columns: 1fr 1fr; align-items: start; }
 }
+
+.card-tiles {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin: 0.85rem 0 1.15rem;
+}
+
+@media (min-width: 720px) {
+  .card-tiles { grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); }
+}
+
+a.card-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  background: #fffdf9;
+  border: 1px solid rgba(28, 25, 21, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 1px 2px rgba(28, 25, 21, 0.04), 0 10px 28px rgba(28, 25, 21, 0.06);
+  color: inherit;
+  text-decoration: none;
+  padding: 0.95rem 1.05rem 1.05rem;
+  min-height: 7.2rem;
+}
+
+a.card-tile:active { transform: scale(0.99); }
+
+.card-tile-name {
+  font-size: 1.05rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+a.card-tile .sub { margin-top: 0.15rem; }
+
+.card-tile-amount {
+  display: block;
+  margin-top: auto;
+  padding-top: 0.7rem;
+  font-size: 1.45rem;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.currency-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.4rem 1.6rem;
+  align-items: start;
+}
+
+@media (min-width: 720px) {
+  .currency-grid { grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); }
+}
+
+.currency-col .card-tiles {
+  margin-top: 0;
+  grid-template-columns: 1fr;
+}
+
+.currency-col .cat-block { margin: 0; }
+
+.currency-col > h2:first-child,
+.currency-col .cat-block > h2:first-child { margin-top: 0; }
+
+.spese-page .cat-top {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.spese-page .cat-meta { font-size: 1.08rem; }
+
+.spese-page .cat-row .bar { height: 0.75rem; }
+
+.spese-page .currency-col h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin: 1rem 0 0.35rem;
+}
+
+.scadenza-cats { margin: 1.1rem 0 0; }
 
 .bar-row {
   display: grid;

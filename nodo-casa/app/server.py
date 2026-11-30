@@ -101,6 +101,7 @@ def layout(heading: str, body: str, active: str) -> str:
         links.append(
             f'<a href="/{sid}"{current}>{ICONS[sid]}<span>{esc(name)}</span></a>'
         )
+    wrap_class = "wrap wrap-spese" if active == "spese" else "wrap"
     return f"""<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -111,7 +112,7 @@ def layout(heading: str, body: str, active: str) -> str:
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<div class="wrap">
+<div class="{wrap_class}">
 <header><a href="/">Casa Viale</a></header>
 {body}
 </div>
@@ -576,65 +577,108 @@ def _card_lines_html(lines: list[dict]) -> str:
     return "".join(rows)
 
 
+def _spese_toggles(periodo: str, with_cards: bool) -> str:
+    carte_flag = "1" if with_cards else "0"
+    card_other = "0" if with_cards else "1"
+    card_label = "Senza carte" if with_cards else "Con carte"
+    return (
+        '<p class="toggle">'
+        f'<a class="{"on" if periodo != "anno" else ""}" href="/spese?periodo=mese&amp;carte={carte_flag}">Mese scorso</a>'
+        f'<a class="{"on" if periodo == "anno" else ""}" href="/spese?periodo=anno&amp;carte={carte_flag}">Quest\'anno</a>'
+        f'<a class="toggle-side" href="/spese?periodo={esc(periodo)}&amp;carte={card_other}">{esc(card_label)}</a>'
+        "</p>"
+    )
+
+
+def _card_tiles_html(cards: list, shown: dict) -> str:
+    if not cards:
+        return ""
+    tiles = []
+    for card in cards:
+        current = shown.get((card["id"], card["currency"]), "") or "—"
+        tiles.append(
+            f'<a class="card-tile" href="/carte/{esc(card["id"])}">'
+            f'<strong class="card-tile-name">{esc(card["name"])}</strong>'
+            f'<span class="sub">{esc(card["kind"])} · {esc(card["currency"])}</span>'
+            f'<span class="card-tile-amount">{esc(current)}</span>'
+            "</a>"
+        )
+    return f'<div class="card-tiles">{"".join(tiles)}</div>'
+
+
+def _currency_columns_html(periodo: str, charts: list, analysis: list, tiles_by_currency: dict | None = None) -> str:
+    """One column per currency: optional card tiles, then category bars and analysis."""
+    analysis_by = {}
+    for block in analysis:
+        analysis_by.setdefault(block["currency"], []).append(block)
+    currencies = []
+    for chart in charts:
+        if chart["currency"] not in currencies:
+            currencies.append(chart["currency"])
+    for currency in analysis_by:
+        if currency not in currencies:
+            currencies.append(currency)
+    if tiles_by_currency:
+        for currency in tiles_by_currency:
+            if currency not in currencies and tiles_by_currency[currency]:
+                currencies.append(currency)
+    cols = []
+    for currency in currencies:
+        chart = [item for item in charts if item["currency"] == currency]
+        ana = analysis_by.get(currency) or []
+        tiles = ""
+        if tiles_by_currency is not None:
+            tiles = tiles_by_currency.get(currency) or ""
+        inner = tiles + _out_charts_html(periodo, chart) + _analysis_html(ana)
+        if not inner:
+            continue
+        cols.append(f'<div class="currency-col">{inner}</div>')
+    if not cols:
+        return ""
+    return f'<div class="currency-grid">{"".join(cols)}</div>'
+
+
 def page_spese(periodo: str = "mese", with_cards: bool = True) -> str:
     if periodo not in ("mese", "anno"):
         periodo = "mese"
     spese = logic.spending(periodo, with_cards)
-    summary = logic.cards_summary()
-    label_key = "year_label" if periodo == "anno" else "month_label"
-    header_lines = [
-        {"name": line["name"], "display": line.get(label_key) or ""}
-        for line in summary.get("lines") or []
-        if line.get(label_key)
-    ]
-    carte_flag = "1" if with_cards else "0"
-    card_other = "0" if with_cards else "1"
-    card_label = "Senza carte" if with_cards else "Con carte"
     categories = ""
     if spese.get("slices"):
-        categories = donut_svg(spese["slices"]) + bar_rows(spese["slices"])
+        categories = (
+            "<h2>Categorie</h2>"
+            + donut_svg(spese["slices"])
+            + bar_rows(spese["slices"])
+        )
         if spese.get("total_thb"):
             categories += f'<p class="lead">Categorie {esc(logic.format_baht(spese["total_thb"]))}</p>'
+        categories = f'<section class="scadenza-cats">{categories}</section>'
     elif not with_cards or not spese.get("card_lines"):
-        categories = '<p class="empty">Ancora nessun pagamento con importo.</p>'
+        categories = (
+            "<h2>Categorie</h2>"
+            '<p class="empty">Ancora nessun pagamento con importo.</p>'
+        )
     cards_block = ""
     if with_cards:
         cards = logic.list_cards()
-        rows = []
         shown = {
             (line.get("id"), line.get("currency")): line.get("display") or ""
             for line in (spese.get("card_lines") or [])
         }
-        for card in cards:
-            current = shown.get((card["id"], card["currency"]), "")
-            rows.append(
-                f'<a class="row" href="/carte/{esc(card["id"])}"><span class="row-copy"><strong>{esc(card["name"])}</strong>'
-                f'<span class="sub">{esc(card["kind"])} · {esc(card["currency"])}</span></span>'
-                f'<strong>{esc(current)}</strong></a>'
-            )
-        period_lines = _card_lines_html(spese.get("card_lines") or []) or _card_lines_html(header_lines)
-        period_lines = period_lines.replace('class="date"', 'class="quiet-line"')
+        tiles = _card_tiles_html(cards, shown)
         charts, analysis = logic.card_views(periodo)
-        cards_block = (
-            '<div class="spese-cards"><h2>Carte</h2>'
-            f'{period_lines}{_out_charts_html(periodo, charts)}{_analysis_html(analysis)}{"".join(rows)}'
+        new_form = (
             '<h2>Nuova carta</h2>'
             '<form method="post" action="/carte/nuova">'
             '<label>Nome<input name="name" required></label>'
             '<label>Tipo<select name="kind"><option value="credito">credito</option><option value="debito">debito</option></select></label>'
             '<label>Valuta<select name="currency"><option>THB</option><option>USD</option><option>EUR</option></select></label>'
-            '<button type="submit">Aggiungi carta</button></form></div>'
+            '<button type="submit">Aggiungi carta</button></form>'
         )
+        cards_block = tiles + _currency_columns_html(periodo, charts, analysis) + new_form
     body = (
-        '<article class="card"><h1>Spese</h1>'
-        '<p class="toggle">'
-        f'<a class="{"on" if periodo != "anno" else ""}" href="/spese?periodo=mese&amp;carte={carte_flag}">Mese scorso</a>'
-        f'<a class="{"on" if periodo == "anno" else ""}" href="/spese?periodo=anno&amp;carte={carte_flag}">Quest\'anno</a>'
-        "</p>"
-        '<p class="toggle">'
-        f'<a href="/spese?periodo={esc(periodo)}&amp;carte={card_other}">{esc(card_label)}</a>'
-        "</p>"
-        f'<div class="spese-split"><div class="spese-cats"><h2>Categorie</h2>{categories}</div>{cards_block}</div>'
+        '<article class="card spese-page"><h1>Spese</h1>'
+        f"{_spese_toggles(periodo, with_cards)}"
+        f"{categories}{cards_block}"
         "</article>"
     )
     return layout("Spese", body, "spese")
