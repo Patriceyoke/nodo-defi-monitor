@@ -311,7 +311,21 @@ def page_vehicles_block() -> str:
     return "".join(parts)
 
 
-def page_vehicle(detail: dict) -> str:
+def _km_form(item: dict, note: str = "", value: str = "", confirm: bool = False) -> str:
+    if item.get("type") not in ("car", "moto", "scooter"):
+        return ""
+    warning = f'<p class="quiet">{esc(note)}</p>' if note else ""
+    hidden = '<input type="hidden" name="confirm_lower" value="1">' if confirm else ""
+    return (
+        f"{warning}"
+        f'<form method="post" action="/garage/v/{esc(item["external_id"])}/km">'
+        f'<label>Km<input name="odometer_km" inputmode="numeric" autocomplete="off" value="{esc(value)}"></label>'
+        f"{hidden}"
+        '<button type="submit">Salva km</button></form>'
+    )
+
+
+def page_vehicle(detail: dict, km_note: str = "", km_value: str = "", km_confirm: bool = False) -> str:
     item = detail["vehicle"]
     bits = []
     if item["plate_label"]:
@@ -321,6 +335,8 @@ def page_vehicle(detail: dict) -> str:
         if item["odometer_label"]:
             km += " al " + item["odometer_label"]
         bits.append(km)
+    elif item.get("type") in ("car", "moto", "scooter"):
+        bits.append("Km non registrati")
     if item["tax_label"]:
         bits.append("bollo " + item["tax_label"])
     head = (
@@ -329,6 +345,7 @@ def page_vehicle(detail: dict) -> str:
         f'<span class="tile-top"><span class="mark">{ICONS["garage"]}</span>'
         f"<h1>{esc(item['name'])}</h1></span>"
         + (f'<p class="lead">{esc(" · ".join(bits))}</p>' if bits else "")
+        + _km_form(item, km_note, km_value, km_confirm)
         + "</article>"
     )
     blocks = [head, '<h2 class="strip">Consigliato</h2>']
@@ -1204,6 +1221,26 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self._json(200, saved)
             return
+        if path.startswith("/api/vehicles/") and path.endswith("/odometer"):
+            if not self._write_allowed():
+                self._read_body()
+                self._json(401, {"error": "unauthorized"})
+                return
+            external_id = unquote(path.removeprefix("/api/vehicles/").removesuffix("/odometer").strip("/"))
+            if not external_id or "/" in external_id:
+                self._read_body()
+                self._json(404, {"error": "non trovato"})
+                return
+            try:
+                saved = vehicles.set_odometer(external_id, self._json_body())
+            except vehicles.LowerOdometer:
+                self._json(400, {"error": "confirm_lower"})
+                return
+            if saved is None:
+                self._json(404, {"error": "non trovato"})
+                return
+            self._json(200, saved)
+            return
         if path == "/api/vehicles/import":
             if not self._write_allowed():
                 self._read_body()
@@ -1229,6 +1266,38 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(404, {"error": "non trovato"})
                 return
             self._json(200, detail)
+            return
+        if path.startswith("/garage/v/") and path.endswith("/km"):
+            vehicle_id = unquote(path.removeprefix("/garage/v/").removesuffix("/km").strip("/"))
+            form = self._form_body()
+            detail = vehicles.get_vehicle(vehicle_id) if vehicle_id and "/" not in vehicle_id else None
+            if detail is None:
+                self._html(404, layout("Non trovato", "<p>Non trovato.</p>", "garage"))
+                return
+            if detail["vehicle"].get("type") == "ebike":
+                self._html(200, page_vehicle(detail))
+                return
+            number, problem = vehicles.parse_km_input(form.get("odometer_km"))
+            typed = form.get("odometer_km") or ""
+            if problem or number is None:
+                message = problem if problem and problem != "odometer_km" else "Solo numeri interi."
+                self._html(200, page_vehicle(detail, message, typed))
+                return
+            try:
+                vehicles.set_odometer(
+                    vehicle_id,
+                    {
+                        "odometer_km": number,
+                        "confirm_lower": form.get("confirm_lower") == "1",
+                    },
+                )
+            except vehicles.LowerOdometer:
+                self._html(
+                    200,
+                    page_vehicle(detail, "È meno del precedente. Salvare lo stesso?", typed, True),
+                )
+                return
+            self._redirect(f"/garage/v/{quote(vehicle_id)}")
             return
         if path.startswith("/garage/v/") and path.endswith("/fatto"):
             rest = unquote(path.removeprefix("/garage/v/").removesuffix("/fatto").strip("/"))

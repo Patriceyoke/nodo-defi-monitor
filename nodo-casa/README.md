@@ -10,7 +10,7 @@ Altrimenti, sull'Umbrel: **App Store → tre puntini → Community App Stores** 
 
 Poi installa **Casa Viale** (id `nodo-casa`, porta 8795).
 
-Umbrel scarica `ghcr.io/patriceyoke/nodo-casa:1.2.8`. Il proxy punta al contenitore `nodo-casa_web_1`.
+Umbrel scarica `ghcr.io/patriceyoke/nodo-casa:1.2.9`. Il proxy punta al contenitore `nodo-casa_web_1`.
 
 In Garage, sopra le scadenze, c'è il blocco Veicoli. I mezzi e i lavori arrivano da `POST /api/vehicles/import` (stesso controllo di `POST /api/import`). Il database nasce vuoto: nel repository non ci sono targhe, nomi, km o officine.
 

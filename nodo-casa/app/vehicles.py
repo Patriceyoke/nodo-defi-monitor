@@ -71,6 +71,27 @@ def ensure_tables(conn) -> None:
     )
 
 
+class LowerOdometer(Invalid):
+    def __init__(self) -> None:
+        super().__init__("confirm_lower")
+
+
+def parse_km_input(raw: str | None) -> tuple[int | None, str | None]:
+    """Read a phone field. Dots are thousands marks. A comma is not a decimal."""
+    text = (raw or "").strip()
+    if not text:
+        return None, "odometer_km"
+    if "," in text:
+        return None, "Solo numeri interi."
+    compact = text.replace(".", "")
+    if not compact.isdigit():
+        return None, "Solo numeri interi."
+    number = int(compact)
+    if number <= 0:
+        return None, "odometer_km"
+    return number, None
+
+
 def format_km(value) -> str:
     if value is None or value == "":
         return ""
@@ -537,6 +558,37 @@ def _warranty_from_row(row) -> dict:
         "status": row["status"],
         "until_label": " · ".join(bits),
     }
+
+
+def set_odometer(external_id: str, body: dict) -> dict | None:
+    """Store a new reading. A lower value is kept only when confirm_lower is true."""
+    if not isinstance(body, dict):
+        raise Invalid("odometer_km")
+    with logic._db_lock() as conn:
+        row = conn.execute(
+            "SELECT * FROM vehicles WHERE external_id = ?",
+            (external_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        if row["type"] == "ebike":
+            raise Invalid("type")
+        value = _int(body, "odometer_km", required=True, minimum=1)
+        if value is None:
+            raise Invalid("odometer_km")
+        if "logged_at" in body and body.get("logged_at") not in (None, ""):
+            logged = _date(body, "logged_at", required=True)
+        else:
+            logged = logic.today_bkk().isoformat()
+        current = row["odometer_km"]
+        if current is not None and value < int(current) and body.get("confirm_lower") is not True:
+            raise LowerOdometer()
+        conn.execute(
+            "UPDATE vehicles SET odometer_km = ?, odometer_as_of = ?, updated_at = ? WHERE id = ?",
+            (value, logged, logic.now_iso(), row["id"]),
+        )
+    found = get_vehicle(external_id)
+    return None if found is None else found["vehicle"]
 
 
 def list_vehicles() -> list[dict]:

@@ -350,6 +350,126 @@ def test_missing_field_is_null_and_done_history(casa):
     assert "fattura" not in html.lower()
 
 
+def _form(server, path, ip, fields):
+    from urllib.parse import urlencode
+
+    raw = urlencode(fields).encode()
+    handler = server.Handler.__new__(server.Handler)
+    handler.client_address = (ip, 40000)
+    handler.headers = Headers({"Content-Length": str(len(raw))})
+    handler.rfile = BytesIO(raw)
+    handler.wfile = BytesIO()
+    handler.path = path
+    handler.command = "POST"
+    handler.requestline = f"POST {path} HTTP/1.1"
+    handler.request_version = "HTTP/1.1"
+    handler.close_connection = True
+    handler.do_POST()
+    text = handler.wfile.getvalue().decode()
+    status = int(text.split(" ", 2)[1])
+    body = text.split("\r\n\r\n", 1)[1] if "\r\n\r\n" in text else ""
+    return status, body
+
+
+def test_odometer_field_and_lower_reading(casa):
+    import vehicles
+    logic, server = casa
+    today = logic.today_bkk()
+    vehicles.import_vehicles({
+        "vehicles": [
+            _vehicle(external_id="km-prova", name="Mezzo prova", odometer_km=None, odometer_as_of=None),
+            _vehicle(external_id="bici-prova", name="Bici prova", type="ebike", odometer_km=None, odometer_as_of=None),
+        ],
+        "open": [{
+            "external_id": "soglia-prova",
+            "vehicle_id": "km-prova",
+            "title": "Controllo prova",
+            "priority": "media",
+            "due_date": "2027-12-01",
+            "due_km": 12000,
+            "note": None,
+            "repeat_months": None,
+            "repeat_km": None,
+        }],
+    })
+    try:
+        blank = server.page_vehicle(vehicles.get_vehicle("km-prova"))
+        assert "Km non registrati" in blank
+        assert "Salva km" in blank
+        assert "Salva km" not in server.page_section("garage")
+        bike = server.page_vehicle(vehicles.get_vehicle("bici-prova"))
+        assert "Salva km" not in bike
+        assert "Km non registrati" not in bike
+        assert vehicles.parse_km_input("94.983") == (94983, None)
+        assert vehicles.parse_km_input("94,983")[1] == "Solo numeri interi."
+        status, body = _form(server, "/garage/v/km-prova/km", LAN, {"odometer_km": "94,983"})
+        assert status == 200
+        assert "Solo numeri interi." in body
+        assert vehicles.get_vehicle("km-prova")["vehicle"]["odometer_km"] is None
+        status, _ = _form(server, "/garage/v/km-prova/km", LAN, {"odometer_km": "10.000"})
+        assert status == 303
+        saved = vehicles.get_vehicle("km-prova")["vehicle"]
+        assert saved["odometer_km"] == 10000
+        assert saved["odometer_as_of"] == today.isoformat()
+        assert "10.000 km" in server.page_vehicle(vehicles.get_vehicle("km-prova"))
+        before = saved["odometer_as_of"]
+        status, payload, _ = call(
+            server, "POST", "/api/vehicles/km-prova/odometer", LAN,
+            {"odometer_km": 10000, "logged_at": "2026-11-02"},
+        )
+        assert status == 200
+        assert payload["odometer_km"] == 10000
+        assert payload["odometer_as_of"] == "2026-11-02"
+        assert payload["odometer_as_of"] != before or before != "2026-11-02"
+        status, payload, _ = call(
+            server, "POST", "/api/vehicles/km-prova/odometer", LAN, {"odometer_km": 9000},
+        )
+        assert status == 400
+        assert payload["error"] == "confirm_lower"
+        assert vehicles.get_vehicle("km-prova")["vehicle"]["odometer_km"] == 10000
+        status, body = _form(server, "/garage/v/km-prova/km", LAN, {"odometer_km": "9.000"})
+        assert status == 200
+        assert "È meno del precedente. Salvare lo stesso?" in body
+        assert 'name="confirm_lower"' in body
+        assert vehicles.get_vehicle("km-prova")["vehicle"]["odometer_km"] == 10000
+        status, _ = _form(
+            server, "/garage/v/km-prova/km", LAN,
+            {"odometer_km": "9.000", "confirm_lower": "1"},
+        )
+        assert status == 303
+        assert vehicles.get_vehicle("km-prova")["vehicle"]["odometer_km"] == 9000
+        status, _ = _form(server, "/garage/v/km-prova/km", LAN, {"odometer_km": "11.600"})
+        assert status == 303
+        detail = vehicles.get_vehicle("km-prova")
+        job = detail["open"][0]
+        assert job["due_date"] == "2027-12-01"
+        assert job["due_km"] == 12000
+        assert job["color"] == "red"
+        assert "il primo dei due" in job["due_label"]
+        status, payload, _ = call(
+            server, "POST", "/api/vehicles/bici-prova/odometer", LAN, {"odometer_km": 10},
+        )
+        assert status == 400
+        assert payload["error"] == "type"
+        assert vehicles.get_vehicle("bici-prova")["vehicle"]["odometer_km"] is None
+        status, _, _ = call(
+            server, "POST", "/api/vehicles/km-prova/odometer", OUTSIDE, {"odometer_km": 12000},
+        )
+        assert status == 401
+        status, payload, _ = call(
+            server, "POST", "/api/vehicles/manca/odometer", LAN, {"odometer_km": 10},
+        )
+        assert status == 404
+        status, payload, _ = call(
+            server, "POST", "/api/vehicles/km-prova/odometer", LAN, {"odometer_km": 0},
+        )
+        assert status == 400
+        assert payload["error"] == "odometer_km"
+    finally:
+        vehicles.delete_vehicle("km-prova")
+        vehicles.delete_vehicle("bici-prova")
+
+
 def test_cleanup_removes_prova_data(casa):
     import vehicles
     logic, _server = casa
