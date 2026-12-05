@@ -230,6 +230,8 @@ def init_db() -> None:
             "ntfy_depeg": "1",
             "ntfy_hack": "1",
             "ntfy_click_url": "http://umbrel.local:3847",
+            "heartbeat_enabled": "0",
+            "heartbeat_url": "",
         }
         for key, value in defaults.items():
             exists = conn.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone()
@@ -383,6 +385,7 @@ _BACKUP_SKIP_SETTINGS = {
     "ntfy_hack_seen",
     "ntfy_hack_ready",
     "ntfy_test_at",
+    "heartbeat_url",
 }
 
 

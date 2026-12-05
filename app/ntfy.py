@@ -6,6 +6,7 @@ in settings and is not written to the log.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import os
@@ -50,9 +51,14 @@ _TEST_GAP = 15
 _WATCH = ("Aave", "Compound", "Fluid", "Lido", "Ether.fi")
 
 _cached_topic = ""
+_cached_heartbeat = ""
 _redactor_installed = False
 captured: list[dict[str, Any]] = []
 _override = None
+_heartbeat_override = None
+_HEARTBEAT_LOCK = None
+HEARTBEAT_EVERY = 300
+HEARTBEAT_TIMEOUT = 5.0
 
 
 class NtfyUserError(Exception):
@@ -80,19 +86,32 @@ def _remember(topic: str) -> None:
         _cached_topic = topic
 
 
+def _remember_heartbeat(url: str) -> None:
+    global _cached_heartbeat
+    _cached_heartbeat = url if url.startswith("https://") else ""
+
+
 class _TopicRedactor(logging.Filter):
-    """Drop the topic if a log line ever contains it."""
+    """Drop the topic and the heartbeat URL if a log line ever contains them."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         topic = _cached_topic
-        if not topic:
+        hidden = _cached_heartbeat
+        if not topic and not hidden:
             return True
         try:
             message = record.getMessage()
         except Exception:
             return True
-        if topic in message or f"ntfy.sh/{topic}" in message:
-            record.msg = message.replace(topic, "[ntfy]")
+        changed = False
+        if topic and (topic in message or f"ntfy.sh/{topic}" in message):
+            message = message.replace(topic, "[ntfy]")
+            changed = True
+        if hidden and hidden in message:
+            message = message.replace(hidden, "[segreto]")
+            changed = True
+        if changed:
+            record.msg = message
             record.args = ()
         return True
 
@@ -110,6 +129,7 @@ def install_redactor() -> None:
     current = get_setting("ntfy_topic")
     if valid_topic(current):
         _remember(current)
+    _remember_heartbeat(get_setting("heartbeat_url", "") or "")
 
 
 def ensure_topic() -> str:
@@ -163,6 +183,41 @@ def clean_click_url(value: str) -> str:
     return text
 
 
+def clean_heartbeat_url(value: str) -> str:
+    """Empty clears the check. Anything else must be https, with no secret in the log."""
+    text = (value or "").strip()
+    if not text:
+        return ""
+    if len(text) > 300 or "@" in text or not re.fullmatch(r"https://[^\s]+", text):
+        raise NtfyUserError("Il controllo di casa accetta solo un indirizzo https.")
+    lowered = text.lower()
+    if "0x" in lowered or _SECRET_RE.search(text):
+        raise NtfyUserError("Questo indirizzo non si può usare.")
+    return text
+
+
+def heartbeat_enabled() -> bool:
+    return (get_setting("heartbeat_enabled", "0") or "0") == "1"
+
+
+def heartbeat_url() -> str:
+    raw = get_setting("heartbeat_url", "") or ""
+    try:
+        return clean_heartbeat_url(raw)
+    except NtfyUserError:
+        return ""
+
+
+def heartbeat_sent_label() -> str:
+    raw = get_setting("heartbeat_sent_at", "") or ""
+    if not raw:
+        return "mai"
+    try:
+        return format_bangkok(int(raw))
+    except (TypeError, ValueError, OSError):
+        return "mai"
+
+
 def update_settings(
     *,
     fund_exit: bool | None = None,
@@ -170,6 +225,8 @@ def update_settings(
     depeg: bool | None = None,
     hack: bool | None = None,
     click_url_value: str | None = None,
+    heartbeat_on: bool | None = None,
+    heartbeat_url_value: str | None = None,
 ) -> None:
     chosen = {
         "fund_exit": fund_exit,
@@ -183,6 +240,12 @@ def update_settings(
         set_setting(_TOGGLE_KEYS[kind], "1" if value else "0")
     if click_url_value is not None:
         set_setting("ntfy_click_url", clean_click_url(click_url_value))
+    if heartbeat_on is not None:
+        set_setting("heartbeat_enabled", "1" if heartbeat_on else "0")
+    if heartbeat_url_value is not None:
+        cleaned = clean_heartbeat_url(heartbeat_url_value)
+        set_setting("heartbeat_url", cleaned)
+        _remember_heartbeat(cleaned)
 
 
 def subscribe_links(topic: str) -> dict[str, str]:
@@ -217,6 +280,9 @@ def public_view() -> dict[str, Any]:
         "qr_svg": qr_svg(links["web"]),
         "click_url": click_url(),
         "toggles": toggles(),
+        "heartbeat_url": heartbeat_url(),
+        "heartbeat_enabled": heartbeat_enabled(),
+        "heartbeat_sent": heartbeat_sent_label(),
     }
 
 
@@ -733,3 +799,70 @@ async def send_test() -> None:
     if not ok:
         set_setting("ntfy_test_at", "0")
         raise NtfyUserError("Invio non riuscito. Riprova tra poco.", status=502)
+
+
+def _heartbeat_lock() -> asyncio.Lock:
+    global _HEARTBEAT_LOCK
+    if _HEARTBEAT_LOCK is None:
+        _HEARTBEAT_LOCK = asyncio.Lock()
+    return _HEARTBEAT_LOCK
+
+
+async def _heartbeat_get(url: str) -> bool:
+    """One GET. Failures stay here so the address is never written to the log."""
+    install_redactor()
+    if _heartbeat_override is not None:
+        result = _heartbeat_override(url)
+        if asyncio.iscoroutine(result):
+            result = await result
+        return bool(result)
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=HEARTBEAT_TIMEOUT, follow_redirects=False) as client:
+            response = await client.get(url)
+        return 200 <= response.status_code < 300
+    except Exception:
+        return False
+
+
+async def send_heartbeat(*, manual: bool = False) -> bool:
+    """Ping the home check once. A miss is ignored and is not retried."""
+    if not heartbeat_enabled():
+        if manual:
+            raise NtfyUserError("Il controllo è spento.")
+        return False
+    url = heartbeat_url()
+    if not url:
+        if manual:
+            raise NtfyUserError("Scrivi prima un indirizzo https.")
+        return False
+    lock = _heartbeat_lock()
+    if lock.locked():
+        if manual:
+            raise NtfyUserError("Un segnale è già in corso.", status=429)
+        return False
+    async with lock:
+        try:
+            ok = await _heartbeat_get(url)
+        except Exception:
+            ok = False
+    if not ok:
+        return False
+    set_setting("heartbeat_sent_at", str(int(time.time())))
+    return True
+
+
+async def heartbeat_loop() -> None:
+    """Own clock. A slow portfolio read cannot delay this ping."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    await asyncio.sleep(20)
+    while True:
+        started = time.monotonic()
+        try:
+            await send_heartbeat()
+        except Exception:
+            pass
+        wait = HEARTBEAT_EVERY - (time.monotonic() - started)
+        await asyncio.sleep(max(1.0, wait))

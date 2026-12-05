@@ -370,3 +370,117 @@ def test_routes_list_ntfy(client):
     assert "GET /api/ntfy" in routes
     assert "POST /api/ntfy/test" in routes
     assert "POST /api/ntfy/rotate" in routes
+    assert "POST /api/ntfy/heartbeat" in routes
+
+
+def test_heartbeat_accepts_only_https_and_stays_out_of_backup(isolated):
+    assert ntfy.clean_heartbeat_url("") == ""
+    assert ntfy.clean_heartbeat_url("https://example.com/casa") == "https://example.com/casa"
+    with pytest.raises(ntfy.NtfyUserError):
+        ntfy.clean_heartbeat_url("http://example.com/casa")
+    with pytest.raises(ntfy.NtfyUserError):
+        ntfy.clean_heartbeat_url("https://user:secret@example.com/casa")
+    ntfy.update_settings(heartbeat_url_value="https://example.com/casa", heartbeat_on=True)
+    assert db.get_setting("heartbeat_url") == "https://example.com/casa"
+    assert "example.com/casa" not in str(db.export_backup())
+    assert "heartbeat_url" not in db.export_backup()["settings"]
+
+
+def test_heartbeat_url_is_not_logged(isolated, caplog):
+    secret = "https://example.com/casa"
+    db.set_setting("heartbeat_url", secret)
+    ntfy.install_redactor()
+    logger = logging.getLogger("monitor.ntfy")
+    caplog.set_level(logging.INFO, logger="monitor.ntfy")
+    logger.info("segnale %s", secret)
+    assert secret not in caplog.text
+    assert "example.com" not in caplog.text
+    assert "[segreto]" in caplog.text
+
+
+def test_heartbeat_pings_once_and_ignores_failure(isolated):
+    assert ntfy.HEARTBEAT_EVERY == 300
+    assert ntfy.HEARTBEAT_TIMEOUT <= 8
+    calls: list[str] = []
+
+    async def ok(url: str) -> bool:
+        calls.append(url)
+        return True
+
+    ntfy._heartbeat_override = ok
+    try:
+        assert _run(ntfy.send_heartbeat()) is False
+        assert calls == []
+        db.set_setting("heartbeat_enabled", "1")
+        assert _run(ntfy.send_heartbeat()) is False
+        assert calls == []
+        db.set_setting("heartbeat_url", "https://example.com/casa")
+        assert _run(ntfy.send_heartbeat()) is True
+        assert calls == ["https://example.com/casa"]
+        sent = ntfy.heartbeat_sent_label()
+        assert sent != "mai"
+        assert "Bangkok" in sent
+        saved = db.get_setting("heartbeat_sent_at")
+
+        async def fail(url: str) -> bool:
+            calls.append("fail")
+            raise TimeoutError("down")
+
+        ntfy._heartbeat_override = fail
+        assert _run(ntfy.send_heartbeat()) is False
+        assert calls.count("fail") == 1
+        assert db.get_setting("heartbeat_sent_at") == saved
+        assert _run(ntfy.heartbeat_loop()) is None
+    finally:
+        ntfy._heartbeat_override = None
+
+
+def test_heartbeat_is_independent_of_portfolio_refresh():
+    import inspect
+
+    from app import main, portfolio
+
+    assert "heartbeat_loop" in inspect.getsource(main._startup)
+    refresh = inspect.getsource(portfolio._refresh_locked)
+    assert "send_heartbeat" not in refresh
+    assert "heartbeat_loop" not in refresh
+
+
+def test_heartbeat_api(client):
+    page = client.get("/")
+    assert "Controllo internet di casa" in page.text
+    assert "URL heartbeat (Healthchecks)" in page.text
+    assert "Invia segnale ora" in page.text
+    assert "Ultimo segnale inviato:" in page.text
+    refused = client.put("/api/ntfy", json={"heartbeat_url": "http://example.com/casa", "heartbeat_enabled": True})
+    assert refused.status_code == 400
+    assert "https" in refused.text
+    saved = client.put("/api/ntfy", json={"heartbeat_url": "https://example.com/casa", "heartbeat_enabled": True})
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["heartbeat_enabled"] is True
+    assert body["heartbeat_url"] == "https://example.com/casa"
+    assert body["heartbeat_sent"] == "mai"
+    assert "example.com/casa" not in client.get("/api/backup").text
+
+    async def fail(url: str) -> bool:
+        raise TimeoutError(url)
+
+    ntfy._heartbeat_override = fail
+    try:
+        missed = client.post("/api/ntfy/heartbeat")
+        assert missed.status_code == 502
+        assert "example.com" not in missed.text
+        assert client.get("/api/ntfy").json()["heartbeat_sent"] == "mai"
+
+        async def ok(url: str) -> bool:
+            return url.startswith("https://")
+
+        ntfy._heartbeat_override = ok
+        sent = client.post("/api/ntfy/heartbeat")
+        assert sent.status_code == 200
+        assert "Bangkok" in sent.json()["heartbeat_sent"]
+        assert "example.com" not in sent.json()["heartbeat_sent"]
+    finally:
+        ntfy._heartbeat_override = None
+        client.put("/api/ntfy", json={"heartbeat_url": "", "heartbeat_enabled": False})

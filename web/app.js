@@ -1443,6 +1443,24 @@ async function loadNtfy() {
       box.checked = !!data.toggles[key];
     }
   });
+  const beat = $("#heartbeat-enabled");
+  if (beat) beat.checked = !!data.heartbeat_enabled;
+  const beatUrl = $("#heartbeat-url");
+  if (beatUrl && document.activeElement !== beatUrl) beatUrl.value = data.heartbeat_url || "";
+  const beatSent = $("#heartbeat-sent");
+  if (beatSent) beatSent.textContent = "Ultimo segnale inviato: " + (data.heartbeat_sent || "mai");
+}
+
+async function saveHeartbeat() {
+  const beat = $("#heartbeat-enabled");
+  const beatUrl = $("#heartbeat-url");
+  await api("/api/ntfy", {
+    method: "PUT",
+    body: JSON.stringify({
+      heartbeat_enabled: !!(beat && beat.checked),
+      heartbeat_url: beatUrl ? beatUrl.value : "",
+    }),
+  });
 }
 
 async function saveNtfyToggles() {
@@ -1618,6 +1636,31 @@ async function boot() {
       ntfyLine("Indirizzo salvato.");
     } catch (err) {
       ntfyLine(err.message);
+    }
+  });
+  const beatBox = $("#heartbeat-enabled");
+  if (beatBox) beatBox.addEventListener("change", async () => {
+    try { await saveHeartbeat(); } catch (err) { ntfyLine(err.message); }
+  });
+  const beatUrl = $("#heartbeat-url");
+  if (beatUrl) beatUrl.addEventListener("change", async () => {
+    try {
+      await saveHeartbeat();
+      ntfyLine("Indirizzo del controllo salvato.");
+    } catch (err) { ntfyLine(err.message); }
+  });
+  const beatNow = $("#heartbeat-now");
+  if (beatNow) beatNow.addEventListener("click", async () => {
+    beatNow.disabled = true;
+    try {
+      const data = await api("/api/ntfy/heartbeat", { method: "POST", body: "{}" });
+      const line = $("#heartbeat-sent");
+      if (line) line.textContent = "Ultimo segnale inviato: " + (data.heartbeat_sent || "mai");
+      ntfyLine("Segnale inviato.");
+    } catch (err) {
+      ntfyLine(err.message);
+    } finally {
+      beatNow.disabled = false;
     }
   });
   $("#btn-close-settings").addEventListener("click", () => openSettings(false));

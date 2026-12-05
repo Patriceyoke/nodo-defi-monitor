@@ -50,6 +50,7 @@ async def _startup() -> None:
     except Exception:
         _log.exception("Security cache was left unchanged")
     asyncio.create_task(security.daily_loop())
+    asyncio.create_task(ntfy.heartbeat_loop())
 
 
 class EvmIn(BaseModel):
@@ -80,6 +81,8 @@ class NtfyIn(BaseModel):
     depeg: bool | None = None
     hack: bool | None = None
     click_url: str | None = None
+    heartbeat_enabled: bool | None = None
+    heartbeat_url: str | None = None
 
 
 def _looks_like_wallet_secret(text: str) -> bool:
@@ -208,6 +211,8 @@ async def put_ntfy(body: NtfyIn) -> dict[str, Any]:
             depeg=body.depeg,
             hack=body.hack,
             click_url_value=body.click_url,
+            heartbeat_on=body.heartbeat_enabled,
+            heartbeat_url_value=body.heartbeat_url,
         )
     except ntfy.NtfyUserError as exc:
         raise HTTPException(exc.status, str(exc)) from exc
@@ -226,6 +231,17 @@ async def post_ntfy_test() -> dict[str, Any]:
 @app.post("/api/ntfy/rotate")
 async def post_ntfy_rotate() -> dict[str, Any]:
     ntfy.rotate_topic()
+    return ntfy.public_view()
+
+
+@app.post("/api/ntfy/heartbeat")
+async def post_ntfy_heartbeat() -> dict[str, Any]:
+    try:
+        sent = await ntfy.send_heartbeat(manual=True)
+    except ntfy.NtfyUserError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    if not sent:
+        raise HTTPException(502, "Segnale non inviato. Riprova tra poco.")
     return ntfy.public_view()
 
 
@@ -623,6 +639,7 @@ API_ROUTES = [
     "PUT /api/ntfy",
     "POST /api/ntfy/test",
     "POST /api/ntfy/rotate",
+    "POST /api/ntfy/heartbeat",
     "GET /api/wallets",
     "POST /api/wallets/evm",
     "PUT /api/wallets/evm/{id}",

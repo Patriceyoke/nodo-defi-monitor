@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Monitor DeFi</title>
-  <link rel="stylesheet" href="/static/styles.css?v=0.8.0" />
-  <link rel="icon" href="/static/favicon.svg?v=0.8.0" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css?v=0.8.1" />
+  <link rel="icon" href="/static/favicon.svg?v=0.8.1" type="image/svg+xml" />
   <script>
     (function () {
       var saved = "";
@@ -210,6 +210,15 @@
       </div>
       <label for="ntfy-click">Pagina che si apre toccando l'avviso</label>
       <input id="ntfy-click" type="url" inputmode="url" autocomplete="off" spellcheck="false" />
+      <h3 style="margin-top:22px">Controllo internet di casa</h3>
+      <p class="caption">Se la rete di casa cade, Healthchecks se ne accorge perché questo segnale smette di arrivare. Parte da solo ogni 5 minuti e non aspetta la lettura DeFi.</p>
+      <div class="ntfy-toggles">
+        <label><input type="checkbox" id="heartbeat-enabled" /> Invia il segnale</label>
+      </div>
+      <label for="heartbeat-url">URL heartbeat (Healthchecks)</label>
+      <input id="heartbeat-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…" />
+      <p class="mini" id="heartbeat-sent">Ultimo segnale inviato: mai</p>
+      <button class="btn" type="button" id="heartbeat-now">Invia segnale ora</button>
       <p class="mini" id="ntfy-result"></p>
     </div>
     <form id="form-settings">
@@ -296,8 +305,8 @@
   </section>
   <div id="settings-backdrop" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:25"></div>
 
-  <script src="/static/vendor/chart.umd.min.js?v=0.8.0"></script>
-  <script src="/static/scope.js?v=0.8.0"></script>
-  <script src="/static/app.js?v=0.8.0"></script>
+  <script src="/static/vendor/chart.umd.min.js?v=0.8.1"></script>
+  <script src="/static/scope.js?v=0.8.1"></script>
+  <script src="/static/app.js?v=0.8.1"></script>
 </body>
 </html>
