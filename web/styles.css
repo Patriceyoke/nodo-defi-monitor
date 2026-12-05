@@ -334,6 +334,19 @@ form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 :root[data-theme="dark"] .pill.ok { color: #D1FAE5; }
 :root[data-theme="dark"] .pill.warn { color: #FEF3C7; }
 :root[data-theme="dark"] .pill.bad { color: #FFE4E6; }
+.ntfy-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin: 16px 0;
+  background: transparent;
+}
+.ntfy-card h3 { margin-top: 0; }
+.ntfy-toggles { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.ntfy-toggles label { display: flex; gap: 10px; align-items: center; font-size: 18px; font-weight: 700; margin: 0; }
+.ntfy-toggles input { width: 22px; height: 22px; }
+#ntfy-qr { margin: 8px 0 12px; }
+#ntfy-qr svg { width: 180px; height: auto; background: #fff; border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .btn:hover { transform: none; }

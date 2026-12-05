@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, db, flows, nft, security, switches
+from . import config, db, flows, nft, ntfy, security, switches
 from .config import APP_NAME, APP_VERSION
 from .mcp_server import router as mcp_router
 from .portfolio import cached_snapshot, failed_view, invalidate, refresh_status, snapshot
@@ -72,6 +72,14 @@ class SettingsIn(BaseModel):
     protocol_cap_pct: float | None = None
     issuer_cap_pct: float | None = None
     rotate_token: bool = False
+
+
+class NtfyIn(BaseModel):
+    fund_exit: bool | None = None
+    health: bool | None = None
+    depeg: bool | None = None
+    hack: bool | None = None
+    click_url: str | None = None
 
 
 def _looks_like_wallet_secret(text: str) -> bool:
@@ -184,6 +192,41 @@ async def put_settings(body: SettingsIn) -> dict[str, Any]:
         out["mcp_token"] = token
         out["note"] = "Copia il token ora: verrà mostrato solo questa volta."
     return out
+
+
+@app.get("/api/ntfy")
+async def get_ntfy() -> dict[str, Any]:
+    return ntfy.public_view()
+
+
+@app.put("/api/ntfy")
+async def put_ntfy(body: NtfyIn) -> dict[str, Any]:
+    try:
+        ntfy.update_settings(
+            fund_exit=body.fund_exit,
+            health=body.health,
+            depeg=body.depeg,
+            hack=body.hack,
+            click_url_value=body.click_url,
+        )
+    except ntfy.NtfyUserError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return ntfy.public_view()
+
+
+@app.post("/api/ntfy/test")
+async def post_ntfy_test() -> dict[str, Any]:
+    try:
+        await ntfy.send_test()
+    except ntfy.NtfyUserError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return {"ok": True}
+
+
+@app.post("/api/ntfy/rotate")
+async def post_ntfy_rotate() -> dict[str, Any]:
+    ntfy.rotate_topic()
+    return ntfy.public_view()
 
 
 class NftHideIn(BaseModel):
@@ -576,6 +619,10 @@ API_ROUTES = [
     "GET /api/health",
     "GET /api/settings",
     "PUT /api/settings",
+    "GET /api/ntfy",
+    "PUT /api/ntfy",
+    "POST /api/ntfy/test",
+    "POST /api/ntfy/rotate",
     "GET /api/wallets",
     "POST /api/wallets/evm",
     "PUT /api/wallets/evm/{id}",

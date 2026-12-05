@@ -738,6 +738,7 @@ async def _refresh_locked(fresh_nfts: bool = False) -> dict[str, Any]:
         def hist_payload(owner_name: str) -> dict[str, Any]:
             return history_snapshot([p for p in positions if filter_owner(owner_name, p["owner"])])
 
+        created_flows: list[dict[str, Any]] = []
         if evm_wallets and not positions:
             errors.append(
                 "I portafogli Ethereum sono salvati, ma questo ricalcolo non ha trovato posizioni. "
@@ -745,7 +746,7 @@ async def _refresh_locked(fresh_nfts: bool = False) -> dict[str, Any]:
             )
         elif positions:
             try:
-                flows.observe_positions(positions)
+                created_flows = list(flows.observe_positions(positions) or [])
             except Exception as exc:  # noqa: BLE001
                 log.warning("Confronto quantità non salvato: %s", exc)
                 errors.append("Non sono riuscito a confrontare le quantità con l'aggiornamento precedente.")
@@ -796,6 +797,12 @@ async def _refresh_locked(fresh_nfts: bool = False) -> dict[str, Any]:
                 "wallet_count": len(evm_wallets),
             }
         )
+        try:
+            from . import ntfy
+
+            await ntfy.consider_portfolio(positions, created_flows, health if isinstance(health, list) else [])
+        except Exception:  # noqa: BLE001
+            log.warning("Avvisi telefono non preparati.")
         return snapshot
 
 

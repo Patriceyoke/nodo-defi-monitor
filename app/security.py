@@ -55,6 +55,7 @@ PROTOCOL_NAMES = {
     "SparkLend": ("sparklend", "spark lend"),
     "Sky": ("sky", "maker"),
     "Maple": ("maple",),
+    "Ether.fi": ("ether.fi", "etherfi", "ether fi"),
 }
 
 _SCAN: asyncio.Task | None = None
@@ -1436,6 +1437,12 @@ async def scan_and_store() -> dict[str, Any]:
     }
     db.cache_set("security", report)
     db.set_setting("security_scanned_at", str(now))
+    try:
+        from . import ntfy
+
+        await ntfy.consider_hacks(hacks, positions, now)
+    except Exception:  # noqa: BLE001
+        log.warning("Avvisi exploit non preparati.")
     return report
 
 

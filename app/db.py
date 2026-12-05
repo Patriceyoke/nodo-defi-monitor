@@ -122,6 +122,16 @@ CREATE TABLE IF NOT EXISTS portfolio_snapshots (
     health_factor REAL
 );
 CREATE INDEX IF NOT EXISTS portfolio_snapshots_lookup ON portfolio_snapshots(owner, wallet, ts);
+CREATE TABLE IF NOT EXISTS ntfy_outbox (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_key TEXT NOT NULL UNIQUE,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    priority INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    sent_at INTEGER,
+    attempts INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -191,6 +201,15 @@ def init_db() -> None:
                 "INSERT INTO settings(key, value) VALUES(?, ?)",
                 ("mcp_token", token),
             )
+        from .ntfy import fresh_topic, valid_topic
+
+        topic_row = conn.execute("SELECT value FROM settings WHERE key='ntfy_topic'").fetchone()
+        if not topic_row or not valid_topic(topic_row["value"]):
+            conn.execute(
+                """INSERT INTO settings(key, value) VALUES('ntfy_topic', ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                (fresh_topic(),),
+            )
         defaults = {
             "eth_rpc_url": "",
             "electrs_host": "",
@@ -206,6 +225,11 @@ def init_db() -> None:
             "positions_open": "1",
             "protocol_cap_pct": "25",
             "issuer_cap_pct": "40",
+            "ntfy_fund_exit": "1",
+            "ntfy_health": "1",
+            "ntfy_depeg": "1",
+            "ntfy_hack": "1",
+            "ntfy_click_url": "http://umbrel.local:3847",
         }
         for key, value in defaults.items():
             exists = conn.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone()
@@ -347,7 +371,19 @@ def update_evm(wallet_id: int, label: str, address: str, owner: str) -> bool:
 
 # Settings that are local secrets, regenerated, or leftover Bitcoin options.
 # Bitcoin rows stay in the database and are never exported, imported, or shown.
-_BACKUP_SKIP_SETTINGS = {"mcp_token", "electrs_host", "electrs_port", "btc_gap_limit", "tor_enabled"}
+_BACKUP_SKIP_SETTINGS = {
+    "mcp_token",
+    "electrs_host",
+    "electrs_port",
+    "btc_gap_limit",
+    "tor_enabled",
+    "ntfy_topic",
+    "ntfy_hf_bands",
+    "ntfy_depeg",
+    "ntfy_hack_seen",
+    "ntfy_hack_ready",
+    "ntfy_test_at",
+}
 
 
 def export_backup() -> dict[str, Any]:

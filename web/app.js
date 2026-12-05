@@ -1389,6 +1389,7 @@ async function loadSettings() {
   form.gas_estimate_usd.value = s.gas_estimate_usd || "";
   if (form.protocol_cap_pct) form.protocol_cap_pct.value = s.protocol_cap_pct ?? 25;
   if (form.issuer_cap_pct) form.issuer_cap_pct.value = s.issuer_cap_pct ?? 40;
+  try { await loadNtfy(); } catch (err) { ntfyLine(err.message); }
   $("#token-line").textContent = "Token MCP (mascherato): " + (s.mcp_token_masked || "—") + ". Lo vedi per intero solo quando lo generi di nuovo.";
   if (s.mcp_token) {
     $("#token-line").textContent = "Nuovo token MCP (copialo ora): " + s.mcp_token;
@@ -1414,6 +1415,42 @@ function evmEditForm(id, label, owner, address) {
     <button class="btn primary" type="submit">Salva</button>
     <button class="btn" type="button" data-cancel-evm>Annulla</button>
   </form>`;
+}
+
+function ntfyLine(text) {
+  const line = $("#ntfy-result");
+  if (line) line.textContent = text || "";
+}
+
+async function loadNtfy() {
+  const card = $("#ntfy-card");
+  if (!card) return;
+  const data = await api("/api/ntfy");
+  const qr = $("#ntfy-qr");
+  if (qr) qr.innerHTML = data.qr_svg || "";
+  const web = $("#ntfy-web");
+  if (web) web.href = data.subscribe_web || "#";
+  const open = $("#ntfy-open");
+  if (open) {
+    open.dataset.app = data.subscribe_app || "";
+    open.dataset.web = data.subscribe_web || "";
+  }
+  const click = $("#ntfy-click");
+  if (click && document.activeElement !== click) click.value = data.click_url || "";
+  document.querySelectorAll("[data-ntfy-toggle]").forEach((box) => {
+    const key = box.dataset.ntfyToggle;
+    if (data.toggles && Object.prototype.hasOwnProperty.call(data.toggles, key)) {
+      box.checked = !!data.toggles[key];
+    }
+  });
+}
+
+async function saveNtfyToggles() {
+  const body = {};
+  document.querySelectorAll("[data-ntfy-toggle]").forEach((box) => {
+    body[box.dataset.ntfyToggle] = !!box.checked;
+  });
+  await api("/api/ntfy", { method: "PUT", body: JSON.stringify(body) });
 }
 
 function formData(form) {
@@ -1527,6 +1564,62 @@ async function boot() {
     if (state.data) renderHist(state.data);
   });
   $("#btn-settings").addEventListener("click", async () => { await loadSettings(); openSettings(true); });
+  const ntfyOpen = $("#ntfy-open");
+  if (ntfyOpen) ntfyOpen.addEventListener("click", () => {
+    const appUrl = ntfyOpen.dataset.app || "";
+    const webUrl = ntfyOpen.dataset.web || "";
+    if (!appUrl) return;
+    const started = Date.now();
+    window.location.href = appUrl;
+    window.setTimeout(() => {
+      if (document.hidden) return;
+      if (Date.now() - started < 2500 && webUrl) window.open(webUrl, "_blank", "noopener");
+    }, 900);
+  });
+  const ntfyTest = $("#ntfy-test");
+  if (ntfyTest) ntfyTest.addEventListener("click", async () => {
+    ntfyTest.disabled = true;
+    try {
+      await api("/api/ntfy/test", { method: "POST", body: "{}" });
+      ntfyLine("Notifica di prova inviata.");
+    } catch (err) {
+      ntfyLine(err.message);
+    } finally {
+      ntfyTest.disabled = false;
+    }
+  });
+  const ntfyRotate = $("#ntfy-rotate");
+  if (ntfyRotate) ntfyRotate.addEventListener("click", async () => {
+    if (!window.confirm("Il telefono già iscritto non riceverà più questi avvisi. Generare un topic nuovo?")) return;
+    ntfyRotate.disabled = true;
+    try {
+      await api("/api/ntfy/rotate", { method: "POST", body: "{}" });
+      await loadNtfy();
+      ntfyLine("Nuovo topic pronto. Iscriviti di nuovo dal telefono.");
+    } catch (err) {
+      ntfyLine(err.message);
+    } finally {
+      ntfyRotate.disabled = false;
+    }
+  });
+  document.querySelectorAll("[data-ntfy-toggle]").forEach((box) => {
+    box.addEventListener("change", async () => {
+      try {
+        await saveNtfyToggles();
+      } catch (err) {
+        ntfyLine(err.message);
+      }
+    });
+  });
+  const ntfyClick = $("#ntfy-click");
+  if (ntfyClick) ntfyClick.addEventListener("change", async () => {
+    try {
+      await api("/api/ntfy", { method: "PUT", body: JSON.stringify({ click_url: ntfyClick.value }) });
+      ntfyLine("Indirizzo salvato.");
+    } catch (err) {
+      ntfyLine(err.message);
+    }
+  });
   $("#btn-close-settings").addEventListener("click", () => openSettings(false));
   $("#settings-backdrop").addEventListener("click", () => openSettings(false));
   $("#form-settings").addEventListener("submit", async (ev) => {
