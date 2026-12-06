@@ -59,6 +59,7 @@ PROTOCOL_NAMES = {
     "Sky": ("sky", "maker"),
     "Maple": ("maple",),
     "Ether.fi": ("ether.fi", "etherfi", "ether fi"),
+    "Yearn": ("yearn",),
 }
 
 _SCAN: asyncio.Task | None = None
@@ -419,8 +420,15 @@ def held_protocols(positions: list[dict[str, Any]]) -> set[str]:
     return found
 
 
+def _protocol_words(protocol: str) -> tuple[str, ...]:
+    if protocol in PROTOCOL_NAMES:
+        return PROTOCOL_NAMES[protocol]
+    from .majors import DISPLAY_WORDS
+    return DISPLAY_WORDS.get(protocol, (protocol.lower(),))
+
+
 def _protocol_mentioned(protocol: str, blob: str) -> bool:
-    words = PROTOCOL_NAMES.get(protocol, (protocol.lower(),))
+    words = _protocol_words(protocol)
     for word in words:
         if not word:
             continue

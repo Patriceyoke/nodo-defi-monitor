@@ -78,11 +78,14 @@ def test_token_map_addresses_are_checksummed_and_complete():
         if row["kind"] == "erc4626":
             assert row["underlying"] == to_checksum(row["underlying"])
             assert row["underlying_decimals"] > 0
+        elif row["kind"] == "share_rate":
+            assert row["rate_target"] == to_checksum(row["rate_target"])
+            assert row["rate_selector"]
         else:
             assert row["kind"] == "erc20"
         seen.add(row["token"].lower())
     assert len(seen) == len(TOKENS)
-    bnb = next(row for row in TOKENS if row["chain"] == "bsc")
+    bnb = next(row for row in TOKENS if row["chain"] == "bsc" and row["symbol"] == "fUSDT")
     assert bnb["symbol"] == "fUSDT"
     assert bnb["underlying"] == BSC_USDT
     assert bnb["decimals"] == 18

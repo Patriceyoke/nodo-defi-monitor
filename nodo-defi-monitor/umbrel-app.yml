@@ -2,7 +2,7 @@ manifestVersion: 1
 id: nodo-defi-monitor
 category: finance
 name: Monitor DeFi
-version: "0.8.2"
+version: "0.8.3"
 tagline: "Tieni d'occhio la DeFi in sola lettura, divisa tra Io e Moglie"
 icon: https://raw.githubusercontent.com/Patriceyoke/nodo-defi-monitor/main/nodo-defi-monitor/icon.png
 description: >-
@@ -30,9 +30,11 @@ description: >-
   tipo di avviso. Nella stessa scheda puoi collegare un controllo Healthchecks
   della rete di casa: un segnale ogni 5 minuti, solo su https.
   Gli avvisi partono anche a pagina chiusa: il portafoglio si rilegge ogni
-  15 minuti e gli exploit ogni ora.
+  15 minuti e gli exploit ogni ora. Ether.fi (eETH, weETH e i vault Liquid)
+  e Yearn V3 entrano nel portafoglio. I token di un protocollo grande noto
+  vengono riconosciuti da soli; gli altri restano in «Token non riconosciuti».
 releaseNotes: >-
-  0.8.2: gli avvisi sul telefono partono anche se la pagina non è aperta. Il portafoglio si rilegge ogni 15 minuti e il controllo exploit ogni ora. Il controllo delle approvazioni resta quotidiano. Aggiorna l'app, non disinstallarla: il database resta.
+  0.8.3: Ether.fi (eETH, weETH, Liquid) e Yearn V3 sono letti insieme alle altre posizioni. I token di un protocollo grande, se l'indirizzo coincide con DefiLlama, entrano da soli. Gli altri compaiono in «Token non riconosciuti», senza valore e senza avviso. Aggiorna l'app, non disinstallarla: il database resta.
 developer: Nodo
 website: https://github.com/Patriceyoke/nodo-defi-monitor
 dependencies: []

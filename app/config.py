@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 APP_NAME = "Monitor DeFi"
-APP_VERSION = "0.8.2"
+APP_VERSION = "0.8.3"
 DEFAULT_PORT = int(os.environ.get("PORT", "3847"))
 
 _DEFAULT_DATA = Path(__file__).resolve().parents[1] / "data"
@@ -122,6 +122,8 @@ PROTOCOL_RISK = {
     "Fluid": "medio",
     "Fluid BNB": "medio",
     "Maple": "medio",
+    "Ether.fi": "basso",
+    "Yearn": "medio",
     "Wallet": "basso",
     "Debito Aave": "basso",
     "Debito Aave V4": "basso",
@@ -133,7 +135,7 @@ STABLE_ASSETS = {
     "EURC", "RLUSD", "USDG", "frxUSD",
     "spUSDC", "spUSDT", "syrupUSDC", "syrupUSDT", "fUSDC", "fUSDT",
 }
-ETH_ASSETS = {"ETH", "WETH", "stETH", "wstETH", "weETH", "rETH", "aEthWETH", "aEthwstETH"}
+ETH_ASSETS = {"ETH", "WETH", "stETH", "wstETH", "weETH", "eETH", "rETH", "aEthWETH", "aEthwstETH"}
 
 # Typical gas units for a withdraw+deposit style move (estimate only).
 SWITCH_GAS_UNITS = 220_000

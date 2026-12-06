@@ -59,6 +59,60 @@ USDT = "0xdAC17F958D2ee523a2206206994597C13D831ec7"
 DAI = "0x6B175474E89094C44Da98b954EedeAC495271d0F"
 USDS = "0xdC035D45d973E3EC169d2276DDab16f1e407384F"
 BSC_USDT = "0x55d398326f99059fF775485246999027B3197955"
+# ether.fi. eETH and weETH checked with symbol(); weETH rate via getEETHByWeETH.
+EETH = "0x35fA164735182de50811E8e2E824cFb9B6118ac2"
+WEETH = "0xCd5fE23C85820F7B72D0926FC9b05b43E359b7ee"
+# Same OFT address on BNB Chain (symbol weETH). Base and Arbitrum are not scanned.
+BSC_WEETH = "0x04C0599Ae5A44757c0af6F9eC3b93da8976c150A"
+WBTC = "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599"
+# BoringVaults, not ERC-4626. Rate is accountant.getRate(), base is base().
+# Addresses from ether.fi's published vault set (DefiLlama etherfi-liquid) and
+# checked on Ethereum: symbol/decimals, getRate, base.
+ETHERFI_LIQUID = (
+    {
+        "name": "liquidETH",
+        "vault": "0xf0bb20865277aBd641a307eCe5Ee04E79073416C",
+        "accountant": "0x0d05D94a5F1E76C18fbeB7A13d17C8a314088198",
+        "asset": "ETH",
+        "vault_decimals": 18,
+        "rate_decimals": 18,
+        "base": WETH,
+        "base_decimals": 18,
+    },
+    {
+        "name": "liquidUSD",
+        "vault": "0x08c6F91e2B681FaF5e17227F2a44C307b3C1364C",
+        "accountant": "0xc315D6e14DDCDC7407784e2Caf815d131Bc1D3E7",
+        "asset": "USDC",
+        "vault_decimals": 6,
+        "rate_decimals": 6,
+        "base": USDC,
+        "base_decimals": 6,
+    },
+    {
+        "name": "liquidBTC",
+        "vault": "0x5f46d540b6eD704C3c8789105F30E075AA900726",
+        "accountant": "0xEa23aC6D7D11f6b181d6B98174D334478ADAe6b0",
+        "asset": "WBTC",
+        "vault_decimals": 8,
+        "rate_decimals": 8,
+        "base": WBTC,
+        "base_decimals": 8,
+    },
+)
+# Yearn V3 endorsed-vault registries. registry.v3.ychad.eth and the legacy one.
+# docs.yearn.fi/developers/addresses/v3-contracts
+YEARN_REGISTRIES = (
+    "0xd40ecF29e001c76Dcc4cC0D9cd50520CE845B038",
+    "0xff31A1B020c868F6eA3f61Eb953344920EeCA3af",
+)
+YEARN_ASSETS = {
+    WETH.lower(): ("WETH", 18),
+    USDC.lower(): ("USDC", 6),
+    USDT.lower(): ("USDT", 6),
+    DAI.lower(): ("DAI", 18),
+    USDS.lower(): ("USDS", 18),
+}
 
 
 def _erc20(
@@ -116,6 +170,53 @@ def _erc4626(
         "underlying_symbol": underlying_symbol,
         "price": underlying,
         "price_chain": price_chain or chain,
+        "llama_project": llama_project,
+        "llama_symbol": llama_symbol,
+    }
+
+
+def share_value(raw_shares: int, rate: int, rate_decimals: int, base_decimals: int) -> float:
+    """Shares priced by an accountant rate. assets = shares * rate / 10**rate_decimals."""
+    raw_shares = int(raw_shares)
+    rate = int(rate)
+    if raw_shares <= 0 or rate <= 0:
+        return 0.0
+    assets = raw_shares * rate // (10 ** int(rate_decimals))
+    return assets / float(10 ** int(base_decimals))
+
+
+def _share_rate(
+    *,
+    chain: str,
+    protocol: str,
+    asset: str,
+    symbol: str,
+    token: str,
+    decimals: int,
+    rate_mode: str,
+    rate_target: str,
+    rate_selector: str,
+    rate_decimals: int,
+    underlying_decimals: int,
+    price: str,
+    llama_project: str | None,
+    llama_symbol: str | None,
+) -> dict:
+    return {
+        "chain": chain,
+        "protocol": protocol,
+        "asset": asset,
+        "symbol": symbol,
+        "token": token,
+        "decimals": decimals,
+        "kind": "share_rate",
+        "rate_mode": rate_mode,
+        "rate_target": rate_target,
+        "rate_selector": rate_selector,
+        "rate_decimals": rate_decimals,
+        "underlying_decimals": underlying_decimals,
+        "price": price,
+        "price_chain": chain,
         "llama_project": llama_project,
         "llama_symbol": llama_symbol,
     }
@@ -229,6 +330,34 @@ TOKENS: list[dict] = [
         token="0x356B8d89c1e1239Cbbb9dE4815c39A1474d5BA7D", decimals=6,
         underlying=USDT, underlying_decimals=6, underlying_symbol="USDT",
         llama_project="maple", llama_symbol="USDT",
+    ),
+    _erc20(
+        chain="ethereum", protocol="Ether.fi", asset="eETH", symbol="eETH",
+        token=EETH, decimals=18, price=WETH,
+        llama_project="ether.fi-stake", llama_symbol="EETH",
+    ),
+    _share_rate(
+        chain="ethereum", protocol="Ether.fi", asset="weETH", symbol="weETH",
+        token=WEETH, decimals=18,
+        rate_mode="convert", rate_target=WEETH, rate_selector="94626044",
+        rate_decimals=18, underlying_decimals=18, price=WETH,
+        llama_project="ether.fi-stake", llama_symbol="WEETH",
+    ),
+    *[
+        _share_rate(
+            chain="ethereum", protocol="Ether.fi", asset=row["asset"], symbol=row["name"],
+            token=row["vault"], decimals=row["vault_decimals"],
+            rate_mode="per_share", rate_target=row["accountant"], rate_selector="679aefce",
+            rate_decimals=row["rate_decimals"], underlying_decimals=row["base_decimals"],
+            price=row["base"],
+            llama_project="etherfi-liquid", llama_symbol=row["asset"],
+        )
+        for row in ETHERFI_LIQUID
+    ],
+    _erc20(
+        chain="bsc", protocol="Ether.fi", asset="weETH", symbol="weETH",
+        token=BSC_WEETH, decimals=18, price=BSC_WEETH,
+        llama_project="ether.fi-stake", llama_symbol="WEETH",
     ),
     _erc20(
         chain="ethereum", protocol="Wallet", asset="USDC", symbol="USDC",

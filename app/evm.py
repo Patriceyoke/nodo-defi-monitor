@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from decimal import Decimal
 from typing import Any
@@ -15,13 +16,17 @@ from .protocols import (
     CHAINS,
     TOKENS,
     WETH,
+    YEARN_ASSETS,
+    YEARN_REGISTRIES,
     aave_v4_asset_symbol,
     aave_v4_hub_name,
+    share_value,
 )
 
 log = logging.getLogger("monitor.evm")
 SELECTOR_BALANCE_OF = "70a08231"
 SELECTOR_CONVERT_TO_ASSETS = "07a2d13a"
+SELECTOR_YEARN_VAULTS = "53d2e949"
 SELECTOR_AAVE_V4_RESERVE_COUNT = "99806546"
 SELECTOR_AAVE_V4_GET_RESERVE = "77778db3"
 SELECTOR_AAVE_V4_USER_SUPPLIED = "f1568a89"
@@ -282,6 +287,92 @@ def human(amount: int, decimals: int) -> float:
     return float(Decimal(amount) / Decimal(10**decimals))
 
 
+def decode_address_list(raw: str, cap: int = 64) -> list[str]:
+    """ABI-decode a dynamic address[] returned by eth_call."""
+    if not raw or not str(raw).startswith("0x"):
+        return []
+    h = raw[2:]
+    if len(h) < 128:
+        return []
+    try:
+        count = int(h[64:128], 16)
+    except ValueError:
+        return []
+    count = max(0, min(count, cap))
+    out: list[str] = []
+    for index in range(count):
+        word = h[128 + index * 64:128 + (index + 1) * 64]
+        if len(word) < 64:
+            break
+        out.append("0x" + word[-40:])
+    return out
+
+
+def dedupe_specs(specs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str]] = set()
+    out: list[dict[str, Any]] = []
+    for spec in specs:
+        key = (str(spec.get("chain") or ""), str(spec.get("token") or "").lower())
+        if not key[1] or key in seen:
+            continue
+        seen.add(key)
+        out.append(spec)
+    return out
+
+
+_YEARN_CACHE: dict[str, Any] = {"at": 0.0, "specs": []}
+YEARN_TTL = 6 * 3600
+
+
+async def yearn_v3_specs() -> list[dict[str, Any]]:
+    """Endorsed Yearn V3 vaults for the main assets. Cached for a few hours."""
+    now = time.time()
+    if _YEARN_CACHE["specs"] and now - float(_YEARN_CACHE["at"]) < YEARN_TTL:
+        return list(_YEARN_CACHE["specs"])
+    stored = db.cache_get("yearn_v3") or {}
+    if stored.get("specs") and now - float(stored.get("at") or 0) < YEARN_TTL:
+        _YEARN_CACHE["at"] = float(stored["at"])
+        _YEARN_CACHE["specs"] = list(stored["specs"])
+        return list(_YEARN_CACHE["specs"])
+    specs: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for registry in YEARN_REGISTRIES:
+        for asset, (symbol, decimals) in YEARN_ASSETS.items():
+            data = "0x" + SELECTOR_YEARN_VAULTS + asset.replace("0x", "").rjust(64, "0")
+            try:
+                raw = await eth_call_raw(registry, data, "ethereum")
+            except Exception:
+                continue
+            for vault in decode_address_list(raw):
+                key = vault.lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                specs.append({
+                    "chain": "ethereum",
+                    "protocol": "Yearn",
+                    "asset": symbol,
+                    "symbol": f"yv{symbol}",
+                    "token": vault,
+                    "decimals": decimals,
+                    "kind": "erc4626",
+                    "underlying": asset,
+                    "underlying_decimals": decimals,
+                    "underlying_symbol": symbol,
+                    "price": asset,
+                    "price_chain": "ethereum",
+                    "llama_project": "yearn-finance",
+                    "llama_symbol": symbol,
+                })
+    _YEARN_CACHE["at"] = now
+    _YEARN_CACHE["specs"] = specs
+    try:
+        db.cache_set("yearn_v3", {"at": now, "specs": specs})
+    except Exception:
+        pass
+    return list(specs)
+
+
 def price_key(chain: str, token: str) -> str:
     if not token:
         return ""
@@ -337,8 +428,20 @@ async def scan_wallet(
                     }
                 )
 
+    catalog = list(TOKENS)
+    try:
+        catalog.extend(db.learned_token_specs())
+    except Exception:
+        pass
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            catalog.extend(await yearn_v3_specs())
+        except Exception:
+            log.info("Registro Yearn non letto.")
+    catalog = dedupe_specs(catalog)
+
     grouped: dict[str, list[dict[str, Any]]] = {}
-    for spec in TOKENS:
+    for spec in catalog:
         chain = spec["chain"]
         if chains_ok is not None and not chains_ok.get(chain, False):
             continue
@@ -420,7 +523,20 @@ async def scan_wallet(
         amount = human(raw, int(spec["decimals"]))
         price_token = price_key(spec.get("price_chain") or chain, spec.get("price") or "")
         valuation_ok = True
-        if spec["kind"] == "erc4626":
+        if spec["kind"] == "share_rate":
+            try:
+                amount = await _share_amount(spec, raw, chain)
+                price_token = price_key(spec.get("price_chain") or chain, spec.get("price") or "")
+            except Exception as exc:  # noqa: BLE001
+                msg = (
+                    f"Tasso non letto per {spec['protocol']} {spec['asset']} ({chain}). "
+                    "La posizione resta in elenco senza valore in dollari."
+                )
+                log.warning("%s (%s)", msg, type(exc).__name__)
+                notes.append(msg)
+                valuation_ok = False
+                price_token = ""
+        elif spec["kind"] == "erc4626":
             try:
                 assets = vault_assets.get(key)
                 if assets is None:
@@ -456,10 +572,10 @@ async def scan_wallet(
             "valuation_ok": valuation_ok,
         }
 
-    found = await asyncio.gather(*[_one(spec) for spec in TOKENS])
+    found = await asyncio.gather(*[_one(spec) for spec in catalog])
     rows.extend([row for row in found if row])
     if ethereum_ok:
-        static_tokens = {str(spec["token"]).lower() for spec in TOKENS if spec["chain"] == "ethereum"}
+        static_tokens = {str(spec["token"]).lower() for spec in catalog if spec["chain"] == "ethereum"}
         try:
             v3_rows, v3_notes, v3_reports, locked = await asyncio.wait_for(
                 scan_aave_v3(address, owner, label, static_tokens), timeout=AAVE_READ_TIMEOUT
@@ -494,7 +610,28 @@ async def scan_wallet(
             rows.extend(v4_rows)
             notes.extend(v4_notes)
             reports.extend(v4_reports)
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        try:
+            from . import discover
+
+            extra, _unknown = await asyncio.wait_for(
+                discover.observe(address, owner, label, catalog, chains_ok),
+                timeout=12,
+            )
+            rows.extend(extra)
+        except Exception:
+            log.info("Token non in elenco non letti.")
     return rows, notes, reports
+
+
+async def _share_amount(spec: dict[str, Any], raw: int, chain: str) -> float:
+    """Turn vault shares into underlying units. convert = getEETHByWeETH; per_share = getRate."""
+    if spec.get("rate_mode") == "convert":
+        data = "0x" + spec["rate_selector"] + int(raw).to_bytes(32, "big").hex()
+        assets = await eth_call(spec["rate_target"], data, chain)
+        return human(assets, int(spec["underlying_decimals"]))
+    rate = await eth_call(spec["rate_target"], "0x" + spec["rate_selector"], chain)
+    return share_value(int(raw), int(rate), int(spec["rate_decimals"]), int(spec["underlying_decimals"]))
 
 
 def decode_aave_v4_reserve(data: bytes | str) -> tuple[str, str, int]:

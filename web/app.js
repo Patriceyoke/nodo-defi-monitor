@@ -863,6 +863,25 @@ function positionTable(title, rows) {
     </div>
   </div>`;
 }
+function renderUnknown(data) {
+  const host = $("#unknown-list");
+  if (!host) return;
+  const rows = ((data && data.unknown_tokens) || []).filter(inScope);
+  if (!rows.length) {
+    host.innerHTML = `<p class="mini">Nessun token fuori elenco.</p>`;
+    return;
+  }
+  const body = rows.map((row) => `<tr>
+      <td>${escapeHtml(row.symbol || "")}</td>
+      <td>${escapeHtml(row.chain || "")}</td>
+      <td class="num">${qty(row.amount)}</td>
+      <td>${escapeHtml(row.label || "")}</td>
+    </tr>`).join("");
+  host.innerHTML = `<div class="table-scroll"><table class="positions">
+      <thead><tr><th>Simbolo</th><th>Rete</th><th class="num">Quantità</th><th>Portafoglio</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table></div>`;
+}
 function renderPositions(data) {
   const summary = $("#pos-summary");
   const pos = (data.positions || []).filter(inScope);
@@ -1235,6 +1254,7 @@ function render() {
     renderWallets(data);
     renderSplit(data);
     renderPositions(data);
+    renderUnknown(data);
     renderHist(data);
     renderYield(data);
     renderAdvice(data);

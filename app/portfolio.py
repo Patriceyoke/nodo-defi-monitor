@@ -14,6 +14,14 @@ from .validation import normalize_owner
 
 log = logging.getLogger("monitor.portfolio")
 
+
+def _unknown_rows() -> list[dict[str, Any]]:
+    try:
+        from . import discover
+        return discover.public_unknown()
+    except Exception:
+        return []
+
 # In-process cache so the UI and MCP can share a recent snapshot.
 _SNAPSHOT: dict[str, Any] | None = None
 _SNAPSHOT_AT = 0.0
@@ -790,6 +798,7 @@ async def _refresh_locked(fresh_nfts: bool = False) -> dict[str, Any]:
             "rpc_ok": rpc_ok,
             "errors": errors,
             "positions": positions,
+            "unknown_tokens": _unknown_rows(),
             "switches": ideas,
             "switch_anomalies": anomalies,
             "security": health,
@@ -976,6 +985,10 @@ async def snapshot(owner: str = "tutti", force: bool = False, *, fresh_nfts: boo
         "positions_open": (db.get_setting("positions_open", "1") or "1") != "0",
         "sources": data.get("sources") or {},
         "positions": positions,
+        "unknown_tokens": [
+            row for row in (data.get("unknown_tokens") or [])
+            if filter_owner(owner, row.get("owner"))
+        ],
         "switches": ideas,
         "switch_anomalies": [row for row in (data.get("switch_anomalies") or []) if filter_owner(owner, row.get("owner"))],
         "security": security,

@@ -48,7 +48,7 @@ _WINDOW_SECONDS = 600
 _MAX_PER_WINDOW = 6
 _MAX_ATTEMPTS = 5
 _TEST_GAP = 15
-_WATCH = ("Aave", "Compound", "Fluid", "Lido", "Ether.fi")
+_WATCH = ("Aave", "Compound", "Fluid", "Lido", "Ether.fi", "Yearn")
 
 _cached_topic = ""
 _cached_heartbeat = ""
@@ -534,6 +534,8 @@ def _open_amount(row: dict[str, Any]) -> bool:
 
 
 def exposure(positions: list[dict[str, Any]] | None) -> set[str]:
+    from .majors import DISPLAY_WORDS
+
     found: set[str] = set()
     for row in positions or []:
         if not _open_amount(row):
@@ -551,7 +553,11 @@ def exposure(positions: list[dict[str, Any]] | None) -> set[str]:
             found.add("Lido")
         if "ether.fi" in lowered or "etherfi" in lowered or asset in {"weeth", "eeth"}:
             found.add("Ether.fi")
-    return {name for name in found if name in _WATCH}
+        if "yearn" in lowered:
+            found.add("Yearn")
+        if protocol in DISPLAY_WORDS:
+            found.add(protocol)
+    return {name for name in found if name in _WATCH or name in DISPLAY_WORDS}
 
 
 def _hack_key(item: dict[str, Any]) -> str:

@@ -122,6 +122,25 @@ CREATE TABLE IF NOT EXISTS portfolio_snapshots (
     health_factor REAL
 );
 CREATE INDEX IF NOT EXISTS portfolio_snapshots_lookup ON portfolio_snapshots(owner, wallet, ts);
+CREATE TABLE IF NOT EXISTS learned_tokens (
+    chain TEXT NOT NULL,
+    token TEXT NOT NULL,
+    protocol TEXT NOT NULL,
+    asset TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    decimals INTEGER NOT NULL,
+    underlying TEXT NOT NULL DEFAULT '',
+    underlying_decimals INTEGER NOT NULL DEFAULT 18,
+    price_token TEXT NOT NULL DEFAULT '',
+    llama_project TEXT NOT NULL DEFAULT '',
+    rate_mode TEXT NOT NULL DEFAULT '',
+    rate_target TEXT NOT NULL DEFAULT '',
+    rate_selector TEXT NOT NULL DEFAULT '',
+    rate_decimals INTEGER NOT NULL DEFAULT 18,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (chain, token)
+);
 CREATE TABLE IF NOT EXISTS ntfy_outbox (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     event_key TEXT NOT NULL UNIQUE,
@@ -630,6 +649,78 @@ def cache_set(key: str, payload: dict[str, Any]) -> None:
             """INSERT INTO app_cache(key, value, updated_at) VALUES(?,?,?)
                ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
             (key, blob, now),
+        )
+
+
+def learned_token_specs() -> list[dict[str, Any]]:
+    """Receipt tokens identified earlier. No wallet address is stored here."""
+    try:
+        with connect() as conn:
+            rows = conn.execute(
+                """SELECT chain, token, protocol, asset, symbol, kind, decimals,
+                          underlying, underlying_decimals, price_token, llama_project,
+                          rate_mode, rate_target, rate_selector, rate_decimals
+                   FROM learned_tokens ORDER BY protocol, symbol"""
+            ).fetchall()
+    except Exception:
+        return []
+    specs: list[dict[str, Any]] = []
+    for row in rows:
+        price = str(row["price_token"] or "")
+        spec = {
+            "chain": row["chain"],
+            "protocol": row["protocol"],
+            "asset": row["asset"],
+            "symbol": row["symbol"],
+            "token": row["token"],
+            "decimals": int(row["decimals"]),
+            "kind": row["kind"],
+            "underlying": row["underlying"],
+            "underlying_decimals": int(row["underlying_decimals"] or 18),
+            "price": price.split(":", 1)[-1] if price else "",
+            "price_chain": price.split(":", 1)[0] if ":" in price else row["chain"],
+            "llama_project": row["llama_project"] or None,
+            "llama_symbol": row["asset"],
+            "rate_mode": row["rate_mode"],
+            "rate_target": row["rate_target"],
+            "rate_selector": row["rate_selector"],
+            "rate_decimals": int(row["rate_decimals"] or 18),
+        }
+        specs.append(spec)
+    return specs
+
+
+def save_learned_token(spec: dict[str, Any]) -> None:
+    token = str(spec.get("token") or "").lower()
+    chain = str(spec.get("chain") or "")
+    if not token.startswith("0x") or len(token) != 42 or not chain:
+        return
+    price = str(spec.get("price_token") or "")
+    if not price and spec.get("price"):
+        price = f"{spec.get('price_chain') or chain}:{spec.get('price')}"
+    with connect() as conn:
+        conn.execute(
+            """INSERT INTO learned_tokens(
+                   chain, token, protocol, asset, symbol, kind, decimals,
+                   underlying, underlying_decimals, price_token, llama_project,
+                   rate_mode, rate_target, rate_selector, rate_decimals, updated_at
+               ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(chain, token) DO UPDATE SET
+                 protocol=excluded.protocol, asset=excluded.asset, symbol=excluded.symbol,
+                 kind=excluded.kind, decimals=excluded.decimals, underlying=excluded.underlying,
+                 underlying_decimals=excluded.underlying_decimals, price_token=excluded.price_token,
+                 llama_project=excluded.llama_project, rate_mode=excluded.rate_mode,
+                 rate_target=excluded.rate_target, rate_selector=excluded.rate_selector,
+                 rate_decimals=excluded.rate_decimals, updated_at=excluded.updated_at""",
+            (
+                chain, token, str(spec.get("protocol") or ""), str(spec.get("asset") or ""),
+                str(spec.get("symbol") or ""), str(spec.get("kind") or "erc20"),
+                int(spec.get("decimals") or 18), str(spec.get("underlying") or ""),
+                int(spec.get("underlying_decimals") or 18), price,
+                str(spec.get("llama_project") or ""), str(spec.get("rate_mode") or ""),
+                str(spec.get("rate_target") or ""), str(spec.get("rate_selector") or ""),
+                int(spec.get("rate_decimals") or 18), int(time.time()),
+            ),
         )
 
 

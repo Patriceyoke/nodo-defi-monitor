@@ -121,6 +121,9 @@ def observe_positions(positions: list[dict[str, Any]], *, now: int | None = None
         if row.get("debt"):
             # Repaying a loan lowers the debt. That is not money leaving the wallet.
             continue
+        if row.get("unknown"):
+            # Unlisted tokens are shown, not alerted.
+            continue
         if not reliable_quantity(row):
             # A failed read is not a movement: neither alert nor overwrite the last good mark.
             continue
