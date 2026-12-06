@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 from . import config, db, flows, nft, ntfy, security, switches
 from .config import APP_NAME, APP_VERSION
 from .mcp_server import router as mcp_router
-from .portfolio import cached_snapshot, failed_view, invalidate, refresh_status, snapshot
+from .portfolio import cached_snapshot, failed_view, invalidate, refresh_status, snapshot, watch_loop
 from .validation import RejectedSecretError, normalize_eth, normalize_owner, prepare_address_import
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
@@ -50,6 +50,8 @@ async def _startup() -> None:
     except Exception:
         _log.exception("Security cache was left unchanged")
     asyncio.create_task(security.daily_loop())
+    asyncio.create_task(security.hack_loop())
+    asyncio.create_task(watch_loop())
     asyncio.create_task(ntfy.heartbeat_loop())
 
 

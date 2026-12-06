@@ -568,7 +568,11 @@ def hack_messages(hacks: list[dict[str, Any]] | None, positions: list[dict[str, 
     from .security import match_hacks
 
     held = exposure(positions)
-    incidents = match_hacks(held, hacks, int(now)) if held else []
+    # No positions yet: do not remember an empty book, or the next read would
+    # treat every old incident as new.
+    if not held:
+        return []
+    incidents = match_hacks(held, hacks, int(now))
     incidents = [row for row in incidents if str(row.get("protocol") or "") in _WATCH]
     seen_raw = _load_json("ntfy_hack_seen")
     seen = {str(key) for key in seen_raw.get("keys") or []}

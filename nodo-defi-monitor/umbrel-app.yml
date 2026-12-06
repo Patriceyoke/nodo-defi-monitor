@@ -2,7 +2,7 @@ manifestVersion: 1
 id: nodo-defi-monitor
 category: finance
 name: Monitor DeFi
-version: "0.8.1"
+version: "0.8.2"
 tagline: "Tieni d'occhio la DeFi in sola lettura, divisa tra Io e Moglie"
 icon: https://raw.githubusercontent.com/Patriceyoke/nodo-defi-monitor/main/nodo-defi-monitor/icon.png
 description: >-
@@ -29,8 +29,10 @@ description: >-
   sui protocolli dove hai posizioni. Il messaggio indica solo l'etichetta e il
   tipo di avviso. Nella stessa scheda puoi collegare un controllo Healthchecks
   della rete di casa: un segnale ogni 5 minuti, solo su https.
+  Gli avvisi partono anche a pagina chiusa: il portafoglio si rilegge ogni
+  15 minuti e gli exploit ogni ora.
 releaseNotes: >-
-  0.8.1: controllo internet di casa. Nella scheda «Avvisi sul telefono (ntfy)» c'è il campo «URL heartbeat (Healthchecks)», l'interruttore e il pulsante «Invia segnale ora». Il segnale parte ogni 5 minuti e non aspetta la lettura DeFi. Aggiorna l'app, non disinstallarla: il database resta.
+  0.8.2: gli avvisi sul telefono partono anche se la pagina non è aperta. Il portafoglio si rilegge ogni 15 minuti e il controllo exploit ogni ora. Il controllo delle approvazioni resta quotidiano. Aggiorna l'app, non disinstallarla: il database resta.
 developer: Nodo
 website: https://github.com/Patriceyoke/nodo-defi-monitor
 dependencies: []

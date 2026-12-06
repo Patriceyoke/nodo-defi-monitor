@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import time
 from typing import Any
 
@@ -22,6 +23,9 @@ REFRESH_TTL = 60
 # request returns the last saved snapshot with refreshing=True and the read goes on
 # in the background, so Umbrel's proxy never drops the request.
 REFRESH_WAIT_SECONDS = 25.0
+# Phone alerts read the portfolio on this clock, not only when the page is open.
+WATCH_FIRST = 60
+WATCH_EVERY = 15 * 60
 WALLET_TIMEOUT = 60.0
 WALLET_CONCURRENCY = 4
 SOURCE_TIMEOUT = 20.0
@@ -485,7 +489,8 @@ def _task_done(task: asyncio.Task) -> None:
         return
     exc = task.exception()
     if exc is not None:
-        log.warning("Ricalcolo in background non riuscito: %s", exc)
+        # The message can name an RPC URL. The log keeps only the type.
+        log.warning("Ricalcolo in background non riuscito (%s).", type(exc).__name__)
         _STATUS["last_ok"] = False
         _STATUS["last_error"] = str(exc)
         _STATUS["last_finished_at"] = time.time()
@@ -498,6 +503,27 @@ def _start_refresh(fresh_nfts: bool) -> asyncio.Task:
     _TASK = asyncio.create_task(_refresh_with_deadline(fresh_nfts))
     _TASK.add_done_callback(_task_done)
     return _TASK
+
+
+async def watch_once() -> None:
+    """One scheduled read. A refresh that is already running is not started again."""
+    try:
+        task = _start_refresh(False)
+        await task
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Ricalcolo periodico non riuscito (%s).", type(exc).__name__)
+
+
+async def watch_loop() -> None:
+    """Read positions every 15 minutes so phone alerts do not wait for the browser."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    await asyncio.sleep(WATCH_FIRST)
+    while True:
+        started = time.monotonic()
+        await watch_once()
+        wait = WATCH_EVERY - (time.monotonic() - started)
+        await asyncio.sleep(max(1.0, wait))
 
 
 async def _refresh_with_deadline(fresh_nfts: bool) -> dict[str, Any]:

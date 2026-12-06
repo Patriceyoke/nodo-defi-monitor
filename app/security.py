@@ -25,6 +25,9 @@ log = logging.getLogger("monitor.security")
 DAY = 86400
 STALE_SECONDS = 180 * DAY
 CACHE_TTL = DAY
+# The approval scan stays daily. The public hack feed is light enough to poll hourly.
+HACK_FIRST = 90
+HACK_EVERY = 3600
 UNLIMITED_RAW = 2**255
 MEANINGFUL_USD = 50.0
 VERY_LARGE_USD = 1_000.0
@@ -1627,8 +1630,38 @@ def start_scan() -> asyncio.Task:
     return _SCAN
 
 
+async def poll_hacks() -> None:
+    """Read the public hack feed and notify. Does not scan approvals or chains."""
+    portfolio = db.cache_get("portfolio") or {}
+    positions = list(portfolio.get("positions") or [])
+    if not positions:
+        return
+    hacks = await _hacks()
+    try:
+        from . import ntfy
+
+        await ntfy.consider_hacks(hacks, positions, int(time.time()))
+    except Exception:  # noqa: BLE001
+        log.warning("Avvisi exploit non preparati.")
+
+
+async def hack_loop() -> None:
+    """Hourly exploit check. The heavy approval scan stays on daily_loop."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return
+    await asyncio.sleep(HACK_FIRST)
+    while True:
+        started = time.monotonic()
+        try:
+            await poll_hacks()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("Controllo exploit non riuscito (%s).", type(exc).__name__)
+        wait = HACK_EVERY - (time.monotonic() - started)
+        await asyncio.sleep(max(1.0, wait))
+
+
 async def daily_loop() -> None:
-    """Wait, then refresh at most once a day. Startup does not wait for this."""
+    """Wait, then refresh approvals at most once a day. Startup does not wait for this."""
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return
     await asyncio.sleep(90)
