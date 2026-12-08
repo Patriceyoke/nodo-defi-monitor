@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, db, flows, nft, ntfy, security, switches
+from . import config, db, flows, lightwatch, nft, ntfy, security, switches, webhook
 from .config import APP_NAME, APP_VERSION
 from .mcp_server import router as mcp_router
 from .portfolio import cached_snapshot, failed_view, invalidate, refresh_status, snapshot, watch_loop
@@ -53,6 +53,11 @@ async def _startup() -> None:
     asyncio.create_task(security.hack_loop())
     asyncio.create_task(watch_loop())
     asyncio.create_task(ntfy.heartbeat_loop())
+    asyncio.create_task(lightwatch.loop())
+    try:
+        ntfy.install_redactor()
+    except Exception:
+        _log.warning("Redattore dei log non preparato.")
 
 
 class EvmIn(BaseModel):
@@ -82,6 +87,7 @@ class NtfyIn(BaseModel):
     health: bool | None = None
     depeg: bool | None = None
     hack: bool | None = None
+    market: bool | None = None
     click_url: str | None = None
     heartbeat_enabled: bool | None = None
     heartbeat_url: str | None = None
@@ -212,6 +218,7 @@ async def put_ntfy(body: NtfyIn) -> dict[str, Any]:
             health=body.health,
             depeg=body.depeg,
             hack=body.hack,
+            market=body.market,
             click_url_value=body.click_url,
             heartbeat_on=body.heartbeat_enabled,
             heartbeat_url_value=body.heartbeat_url,
@@ -245,6 +252,38 @@ async def post_ntfy_heartbeat() -> dict[str, Any]:
     if not sent:
         raise HTTPException(502, "Segnale non inviato. Riprova tra poco.")
     return ntfy.public_view()
+
+
+class WebhookIn(BaseModel):
+    url: str | None = None
+    secret: str | None = None
+    enabled: bool | None = None
+    clear_secret: bool = False
+
+
+@app.get("/api/webhook")
+async def get_webhook() -> dict[str, Any]:
+    return webhook.public_view()
+
+
+@app.put("/api/webhook")
+async def put_webhook(body: WebhookIn) -> dict[str, Any]:
+    try:
+        webhook.update_settings(url_value=body.url, secret_value=body.secret, on=body.enabled)
+        if body.clear_secret:
+            webhook.clear_secret()
+    except webhook.WebhookUserError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return webhook.public_view()
+
+
+@app.post("/api/webhook/test")
+async def post_webhook_test() -> dict[str, Any]:
+    try:
+        await webhook.send_test()
+    except webhook.WebhookUserError as exc:
+        raise HTTPException(exc.status, str(exc)) from exc
+    return {"ok": True}
 
 
 class NftHideIn(BaseModel):
@@ -642,6 +681,9 @@ API_ROUTES = [
     "POST /api/ntfy/test",
     "POST /api/ntfy/rotate",
     "POST /api/ntfy/heartbeat",
+    "GET /api/webhook",
+    "PUT /api/webhook",
+    "POST /api/webhook/test",
     "GET /api/wallets",
     "POST /api/wallets/evm",
     "PUT /api/wallets/evm/{id}",

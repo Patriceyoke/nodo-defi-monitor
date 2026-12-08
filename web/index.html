@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Monitor DeFi</title>
-  <link rel="stylesheet" href="/static/styles.css?v=0.8.3" />
-  <link rel="icon" href="/static/favicon.svg?v=0.8.3" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/styles.css?v=0.8.4" />
+  <link rel="icon" href="/static/favicon.svg?v=0.8.4" type="image/svg+xml" />
   <script>
     (function () {
       var saved = "";
@@ -213,6 +213,7 @@
         <label><input type="checkbox" data-ntfy-toggle="health" checked /> Health factor del prestito Aave</label>
         <label><input type="checkbox" data-ntfy-toggle="depeg" checked /> Depeg di USDC, USDT e USDS</label>
         <label><input type="checkbox" data-ntfy-toggle="hack" checked /> Exploit sui protocolli dove hai posizioni</label>
+        <label><input type="checkbox" data-ntfy-toggle="market" checked /> Mercati: stablecoin sotto un dollaro, stETH, liquidità Fluid, Aave V4</label>
       </div>
       <label for="ntfy-click">Pagina che si apre toccando l'avviso</label>
       <input id="ntfy-click" type="url" inputmode="url" autocomplete="off" spellcheck="false" />
@@ -226,6 +227,24 @@
       <p class="mini" id="heartbeat-sent">Ultimo segnale inviato: mai</p>
       <button class="btn" type="button" id="heartbeat-now">Invia segnale ora</button>
       <p class="mini" id="ntfy-result"></p>
+    </div>
+    <div class="ntfy-card" id="webhook-card">
+      <h3>Grok Bot webhook</h3>
+      <p class="caption">Quando scatta un avviso di rischio, l'app avvisa anche Grok Bot, che lo analizza e ti scrive. Nel messaggio ci sono solo tipo di avviso, gravità, protocollo, etichetta del portafoglio, una frase breve e l'ora: mai indirizzi, importi o chiavi. Lo stesso avviso non parte più di una volta ogni 6 ore. Indirizzo e chiave restano su questo server, fuori dai log e dal backup.</p>
+      <div class="ntfy-toggles">
+        <label><input type="checkbox" id="webhook-enabled" checked /> Avvisa Grok Bot</label>
+      </div>
+      <label for="webhook-url">URL del webhook (https)</label>
+      <input id="webhook-url" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://…" />
+      <label for="webhook-secret">Chiave segreta</label>
+      <input id="webhook-secret" type="password" autocomplete="new-password" spellcheck="false" placeholder="Incolla la chiave" />
+      <p class="mini" id="webhook-state">Chiave: non impostata. Ultima consegna: mai</p>
+      <div class="outflow-actions">
+        <button class="btn primary" type="button" id="webhook-save">Salva</button>
+        <button class="btn" type="button" id="webhook-test">Invia test</button>
+        <button class="btn" type="button" id="webhook-clear">Rimuovi chiave</button>
+      </div>
+      <p class="mini" id="webhook-result"></p>
     </div>
     <form id="form-settings">
       <label>RPC Ethereum (facoltativo, altrimenti un RPC pubblico)</label>
@@ -311,8 +330,8 @@
   </section>
   <div id="settings-backdrop" class="hidden" style="position:fixed;inset:0;background:rgba(15,23,42,.35);z-index:25"></div>
 
-  <script src="/static/vendor/chart.umd.min.js?v=0.8.3"></script>
-  <script src="/static/scope.js?v=0.8.3"></script>
-  <script src="/static/app.js?v=0.8.3"></script>
+  <script src="/static/vendor/chart.umd.min.js?v=0.8.4"></script>
+  <script src="/static/scope.js?v=0.8.4"></script>
+  <script src="/static/app.js?v=0.8.4"></script>
 </body>
 </html>

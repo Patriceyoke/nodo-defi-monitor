@@ -1410,6 +1410,7 @@ async function loadSettings() {
   if (form.protocol_cap_pct) form.protocol_cap_pct.value = s.protocol_cap_pct ?? 25;
   if (form.issuer_cap_pct) form.issuer_cap_pct.value = s.issuer_cap_pct ?? 40;
   try { await loadNtfy(); } catch (err) { ntfyLine(err.message); }
+  try { await loadWebhook(); } catch (err) { webhookLine(err.message); }
   $("#token-line").textContent = "Token MCP (mascherato): " + (s.mcp_token_masked || "—") + ". Lo vedi per intero solo quando lo generi di nuovo.";
   if (s.mcp_token) {
     $("#token-line").textContent = "Nuovo token MCP (copialo ora): " + s.mcp_token;
@@ -1469,6 +1470,40 @@ async function loadNtfy() {
   if (beatUrl && document.activeElement !== beatUrl) beatUrl.value = data.heartbeat_url || "";
   const beatSent = $("#heartbeat-sent");
   if (beatSent) beatSent.textContent = "Ultimo segnale inviato: " + (data.heartbeat_sent || "mai");
+}
+
+function webhookLine(text) {
+  const line = $("#webhook-result");
+  if (line) line.textContent = text || "";
+}
+
+async function loadWebhook() {
+  if (!$("#webhook-card")) return;
+  const data = await api("/api/webhook");
+  const box = $("#webhook-enabled");
+  if (box) box.checked = !!data.enabled;
+  const url = $("#webhook-url");
+  if (url && document.activeElement !== url) url.value = data.url || "";
+  const secret = $("#webhook-secret");
+  if (secret) {
+    secret.value = "";
+    secret.placeholder = data.secret_set ? "Chiave salvata. Scrivi qui solo per cambiarla" : "Incolla la chiave";
+  }
+  const state = $("#webhook-state");
+  if (state) {
+    state.textContent = (data.secret_set ? "Chiave: salvata." : "Chiave: non impostata.") +
+      " Ultima consegna: " + (data.last_ok || "mai") + (data.last_result && data.last_result !== "ok" ? " · ultimo esito: " + data.last_result : "");
+  }
+}
+
+async function saveWebhook() {
+  const url = $("#webhook-url");
+  const secret = $("#webhook-secret");
+  const box = $("#webhook-enabled");
+  const body = { enabled: !!(box && box.checked), url: url ? url.value : "" };
+  if (secret && secret.value.trim()) body.secret = secret.value;
+  await api("/api/webhook", { method: "PUT", body: JSON.stringify(body) });
+  await loadWebhook();
 }
 
 async function saveHeartbeat() {
@@ -1681,6 +1716,47 @@ async function boot() {
       ntfyLine(err.message);
     } finally {
       beatNow.disabled = false;
+    }
+  });
+  const hookSave = $("#webhook-save");
+  if (hookSave) hookSave.addEventListener("click", async () => {
+    hookSave.disabled = true;
+    try {
+      await saveWebhook();
+      webhookLine("Salvato.");
+    } catch (err) {
+      webhookLine(err.message);
+    } finally {
+      hookSave.disabled = false;
+    }
+  });
+  const hookBox = $("#webhook-enabled");
+  if (hookBox) hookBox.addEventListener("change", async () => {
+    try { await saveWebhook(); } catch (err) { webhookLine(err.message); }
+  });
+  const hookTest = $("#webhook-test");
+  if (hookTest) hookTest.addEventListener("click", async () => {
+    hookTest.disabled = true;
+    webhookLine("Invio in corso…");
+    try {
+      await saveWebhook();
+      await api("/api/webhook/test", { method: "POST", body: "{}" });
+      await loadWebhook();
+      webhookLine("Test inviato: il webhook ha risposto.");
+    } catch (err) {
+      webhookLine(err.message);
+    } finally {
+      hookTest.disabled = false;
+    }
+  });
+  const hookClear = $("#webhook-clear");
+  if (hookClear) hookClear.addEventListener("click", async () => {
+    try {
+      await api("/api/webhook", { method: "PUT", body: JSON.stringify({ clear_secret: true }) });
+      await loadWebhook();
+      webhookLine("Chiave rimossa.");
+    } catch (err) {
+      webhookLine(err.message);
     }
   });
   $("#btn-close-settings").addEventListener("click", () => openSettings(false));

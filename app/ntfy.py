@@ -40,6 +40,7 @@ _TOGGLE_KEYS = {
     "health": "ntfy_health",
     "depeg": "ntfy_depeg",
     "hack": "ntfy_hack",
+    "market": "ntfy_market",
 }
 _STABLES = ("USDC", "USDT", "USDS")
 _RANK = {"ok": 0, "watch": 1, "high": 2, "urgent": 3}
@@ -52,6 +53,7 @@ _WATCH = ("Aave", "Compound", "Fluid", "Lido", "Ether.fi", "Yearn")
 
 _cached_topic = ""
 _cached_heartbeat = ""
+_hidden_extra: set[str] = set()
 _redactor_installed = False
 captured: list[dict[str, Any]] = []
 _override = None
@@ -86,6 +88,15 @@ def _remember(topic: str) -> None:
         _cached_topic = topic
 
 
+def hide_values(*values: str) -> None:
+    """Keep these strings out of every log line (webhook address and key)."""
+    _hidden_extra.clear()
+    for value in values:
+        text = (value or "").strip()
+        if len(text) >= 8:
+            _hidden_extra.add(text)
+
+
 def _remember_heartbeat(url: str) -> None:
     global _cached_heartbeat
     _cached_heartbeat = url if url.startswith("https://") else ""
@@ -97,7 +108,7 @@ class _TopicRedactor(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         topic = _cached_topic
         hidden = _cached_heartbeat
-        if not topic and not hidden:
+        if not topic and not hidden and not _hidden_extra:
             return True
         try:
             message = record.getMessage()
@@ -110,6 +121,10 @@ class _TopicRedactor(logging.Filter):
         if hidden and hidden in message:
             message = message.replace(hidden, "[segreto]")
             changed = True
+        for value in _hidden_extra:
+            if value in message:
+                message = message.replace(value, "[segreto]")
+                changed = True
         if changed:
             record.msg = message
             record.args = ()
@@ -120,7 +135,7 @@ def install_redactor() -> None:
     global _redactor_installed
     if not _redactor_installed:
         redactor = _TopicRedactor()
-        for name in ("", "httpx", "httpcore", "monitor.ntfy", "app"):
+        for name in ("", "httpx", "httpcore", "monitor.ntfy", "monitor.webhook", "monitor.lightwatch", "app"):
             logger = logging.getLogger(name) if name else logging.getLogger()
             logger.addFilter(redactor)
         logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -130,6 +145,10 @@ def install_redactor() -> None:
     if valid_topic(current):
         _remember(current)
     _remember_heartbeat(get_setting("heartbeat_url", "") or "")
+    try:
+        hide_values(get_setting("webhook_url", "") or "", get_setting("webhook_secret", "") or "")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def ensure_topic() -> str:
@@ -224,6 +243,7 @@ def update_settings(
     health: bool | None = None,
     depeg: bool | None = None,
     hack: bool | None = None,
+    market: bool | None = None,
     click_url_value: str | None = None,
     heartbeat_on: bool | None = None,
     heartbeat_url_value: str | None = None,
@@ -233,6 +253,7 @@ def update_settings(
         "health": health,
         "depeg": depeg,
         "hack": hack,
+        "market": market,
     }
     for kind, value in chosen.items():
         if value is None:
@@ -359,6 +380,13 @@ def fund_messages(created: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "title": title,
             "body": body,
             "priority": 4,
+            "alert": {
+                "type": "fund_exit",
+                "severity": "high",
+                "protocol": str(row.get("protocol") or ""),
+                "wallet": label,
+                "detail": str(row.get("asset") or ""),
+            },
         })
     return notes
 
@@ -487,12 +515,21 @@ def health_messages(positions: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if not event:
             continue
         title, body, priority = _health_copy(event, slot["label"])
-        notes.append({
+        note = {
             "event_key": f"hf|{_next_seq(state)}|{event}|{key}",
             "title": title,
             "body": body,
             "priority": priority,
-        })
+        }
+        if event != "back":
+            note["alert"] = {
+                "type": "health_factor",
+                "severity": event,
+                "protocol": "Aave",
+                "wallet": slot["label"],
+                "detail": key,
+            }
+        notes.append(note)
     _save_json("ntfy_hf_bands", state)
     return notes
 
@@ -519,6 +556,7 @@ def depeg_messages(checks: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
                 "title": f"Depeg {symbol}",
                 "body": f"{symbol} si è allontanato dal valore di un dollaro, oltre la soglia già usata dall'app.",
                 "priority": 4,
+                "alert": {"type": "depeg", "severity": "high", "protocol": symbol},
             })
         elif tone == "success" and previous == "down":
             state[symbol] = "ok"
@@ -604,6 +642,7 @@ def hack_messages(hacks: list[dict[str, Any]] | None, positions: list[dict[str, 
             "title": f"Possibile exploit su {protocol}",
             "body": f"Un incidente recente riguarda {protocol}, un protocollo dove hai una posizione. Controlla l'app.",
             "priority": 4,
+            "alert": {"type": "exploit", "severity": "high", "protocol": protocol},
         })
     return notes
 
@@ -612,6 +651,7 @@ def _enqueue(notes: list[dict[str, Any]]) -> int:
     topic = ensure_topic()
     added = 0
     now = int(time.time())
+    hooks: list[tuple[dict[str, Any], str]] = []
     with connect() as conn:
         for note in notes:
             title = str(note.get("title") or "")
@@ -629,7 +669,18 @@ def _enqueue(notes: list[dict[str, Any]]) -> int:
                    ON CONFLICT(event_key) DO NOTHING""",
                 (event_key, title, body, priority, now),
             )
-            added += int(cur.rowcount or 0)
+            inserted = int(cur.rowcount or 0)
+            added += inserted
+            if inserted and isinstance(note.get("alert"), dict):
+                hooks.append((dict(note["alert"]), body))
+    if hooks:
+        # The webhook is best effort. Nothing in here can stop the ntfy queue.
+        try:
+            from . import webhook
+
+            webhook.schedule(hooks)
+        except Exception:  # noqa: BLE001
+            log.warning("Webhook non preparato.")
     return added
 
 
@@ -786,6 +837,14 @@ async def consider_hacks(
     notes = hack_messages(hacks, positions, now)
     if notes:
         _enqueue(notes)
+    _schedule_drain()
+
+
+async def consider_light(notes: list[dict[str, Any]] | None) -> None:
+    """Notes from the light market checks (peg, stETH, Fluid, Aave V4 hub)."""
+    if not enabled("market") or not notes:
+        return
+    _enqueue(notes)
     _schedule_drain()
 
 

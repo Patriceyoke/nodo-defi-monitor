@@ -339,7 +339,7 @@ def test_api_card_toggles_test_and_rotate(client):
     assert topic not in body["qr_svg"]
     assert body["qr_svg"].startswith("<svg")
     assert body["click_url"] == "http://umbrel.local:3847"
-    assert body["toggles"] == {"fund_exit": True, "health": True, "depeg": True, "hack": True}
+    assert body["toggles"] == {"fund_exit": True, "health": True, "depeg": True, "hack": True, "market": True}
     backup = client.get("/api/backup").text
     assert topic not in backup
     saved = client.put("/api/ntfy", json={"hack": False, "click_url": "http://umbrel.local:3847/app"})

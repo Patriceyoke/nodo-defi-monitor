@@ -375,7 +375,7 @@ async def _token_balances(host: str, address: str) -> list[dict[str, Any]]:
     url = f"{host}/api/v2/addresses/{address}/token-balances"
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
-            response = await client.get(url, headers={"User-Agent": "monitor-defi/0.8.3"})
+            response = await client.get(url, headers={"User-Agent": "monitor-defi/0.8.4"})
             response.raise_for_status()
             data = response.json()
     except Exception:

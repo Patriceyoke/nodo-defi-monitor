@@ -2,7 +2,7 @@ manifestVersion: 1
 id: nodo-defi-monitor
 category: finance
 name: Monitor DeFi
-version: "0.8.3"
+version: "0.8.4"
 tagline: "Tieni d'occhio la DeFi in sola lettura, divisa tra Io e Moglie"
 icon: https://raw.githubusercontent.com/Patriceyoke/nodo-defi-monitor/main/nodo-defi-monitor/icon.png
 description: >-
@@ -33,8 +33,14 @@ description: >-
   15 minuti e gli exploit ogni ora. Ether.fi (eETH, weETH e i vault Liquid)
   e Yearn V3 entrano nel portafoglio. I token di un protocollo grande noto
   vengono riconosciuti da soli; gli altri restano in «Token non riconosciuti».
+
+  Dalla versione 0.8.4 ogni avviso di rischio può avvisare anche Grok Bot
+  tramite un webhook (indirizzo e chiave nelle Impostazioni, mai nel codice),
+  con solo etichette e nessun indirizzo o importo. Ogni 15 minuti l'app
+  controlla anche USDC e USDT sotto un dollaro, stETH, la liquidità di Fluid
+  e il Core Hub di Aave V4.
 releaseNotes: >-
-  0.8.3: Ether.fi (eETH, weETH, Liquid) e Yearn V3 sono letti insieme alle altre posizioni. I token di un protocollo grande, se l'indirizzo coincide con DefiLlama, entrano da soli. Gli altri compaiono in «Token non riconosciuti», senza valore e senza avviso. Aggiorna l'app, non disinstallarla: il database resta.
+  0.8.4: ogni avviso di rischio può avvisare anche Grok Bot con un webhook (indirizzo e chiave nelle Impostazioni, solo etichette, mai indirizzi o importi, stesso avviso al massimo ogni 6 ore). Nuovi controlli leggeri ogni 15 minuti: USDC e USDT sotto un dollaro, stETH sotto ETH, liquidità di Fluid e Core Hub di Aave V4 (utilizzo e pause). Aggiorna l'app, non disinstallarla: il database resta.
 developer: Nodo
 website: https://github.com/Patriceyoke/nodo-defi-monitor
 dependencies: []

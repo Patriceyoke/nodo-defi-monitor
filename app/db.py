@@ -248,9 +248,13 @@ def init_db() -> None:
             "ntfy_health": "1",
             "ntfy_depeg": "1",
             "ntfy_hack": "1",
+            "ntfy_market": "1",
             "ntfy_click_url": "http://umbrel.local:3847",
             "heartbeat_enabled": "0",
             "heartbeat_url": "",
+            "webhook_url": "",
+            "webhook_secret": "",
+            "webhook_enabled": "1",
         }
         for key, value in defaults.items():
             exists = conn.execute("SELECT 1 FROM settings WHERE key=?", (key,)).fetchone()
@@ -405,6 +409,14 @@ _BACKUP_SKIP_SETTINGS = {
     "ntfy_hack_ready",
     "ntfy_test_at",
     "heartbeat_url",
+    "ntfy_market_state",
+    "webhook_url",
+    "webhook_secret",
+    "webhook_enabled",
+    "webhook_dedupe",
+    "webhook_sent_at",
+    "webhook_last_result",
+    "webhook_test_at",
 }
 
 
