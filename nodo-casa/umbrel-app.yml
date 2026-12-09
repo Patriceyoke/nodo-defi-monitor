@@ -2,7 +2,7 @@ manifestVersion: 1.1
 id: nodo-casa
 category: files
 name: Casa Viale
-version: "1.2.9"
+version: "1.3.0"
 tagline: Scadenze di casa, garage, documenti e visto
 description: >-
   Casa Viale elenca le scadenze di casa, del garage, dei documenti e del visto.
@@ -13,7 +13,7 @@ description: >-
   Il database nasce vuoto. I dati restano solo nella cartella dell'app su
   questo Umbrel. Non sono nel repository.
 releaseNotes: >-
-  1.2.9: sulla scheda del mezzo si aggiornano i km dal telefono. La bici elettrica resta senza quel campo. Aggiorna l'app, non disinstallarla.
+  1.3.0: nella scheda del veicolo le voci senza data e senza km passano nel blocco chiuso «Da confermare». In Garage «consigliate» conta solo le voci con data o km. Aggiorna l'app, non disinstallarla.
 developer: Nodo
 website: https://github.com/Patriceyoke/nodo-defi-monitor
 dependencies: []

@@ -284,6 +284,28 @@ def _secondary(view: dict) -> str:
     return ""
 
 
+def _job_is_due(job: dict) -> bool:
+    """Open advice is a deadline only when it has a date or a kilometre."""
+    return bool(job.get("due_date")) or job.get("due_km") is not None
+
+
+def _open_job_html(vehicle_id: str, job: dict) -> str:
+    status = pill(job["priority"] or "", job["color"] or "")
+    due = f'<span class="sub">{esc(job["due_label"])}</span>' if job["due_label"] else ""
+    note = f'<span class="sub">{esc(job["note"])}</span>' if job["note"] else ""
+    href = (
+        f'/garage/v/{esc(vehicle_id)}/jobs/'
+        f'{esc(job["external_id"])}/conferma'
+    )
+    return (
+        '<div class="row job-row">'
+        f'<span class="mark">{ICONS["garage"]}</span>'
+        f'<span class="row-copy"><strong>{esc(job["title"])}</strong>'
+        f"{due}{note}{status}</span></div>"
+        f'<a class="button" href="{href}">Segna fatto</a>'
+    )
+
+
 def page_vehicles_block() -> str:
     fleet = vehicles.list_vehicles()
     parts = ['<h2 class="strip">Veicoli</h2>']
@@ -296,10 +318,10 @@ def page_vehicles_block() -> str:
             bits.append(item["plate_label"])
         if item["km_label"]:
             bits.append(item["km_label"])
-        count = item["open_count"]
+        count = sum(1 for job in item.get("open") or [] if _job_is_due(job))
         if count == 1:
             bits.append("1 consigliata")
-        else:
+        elif count > 1:
             bits.append(f"{count} consigliate")
         sub = " · ".join(bits)
         parts.append(
@@ -348,25 +370,20 @@ def page_vehicle(detail: dict, km_note: str = "", km_value: str = "", km_confirm
         + _km_form(item, km_note, km_value, km_confirm)
         + "</article>"
     )
-    blocks = [head, '<h2 class="strip">Consigliato</h2>']
-    if not detail["open"]:
-        blocks.append('<p class="quiet">Niente in sospeso.</p>')
-    else:
-        for job in detail["open"]:
-            status = pill(job["priority"] or "", job["color"] or "")
-            due = f'<span class="sub">{esc(job["due_label"])}</span>' if job["due_label"] else ""
-            note = f'<span class="sub">{esc(job["note"])}</span>' if job["note"] else ""
-            href = (
-                f'/garage/v/{esc(item["external_id"])}/jobs/'
-                f'{esc(job["external_id"])}/conferma'
-            )
-            blocks.append(
-                '<div class="row job-row">'
-                f'<span class="mark">{ICONS["garage"]}</span>'
-                f'<span class="row-copy"><strong>{esc(job["title"])}</strong>'
-                f"{due}{note}{status}</span></div>"
-                f'<a class="button" href="{href}">Segna fatto</a>'
-            )
+    due_jobs = [job for job in detail["open"] if _job_is_due(job)]
+    confirm_jobs = [job for job in detail["open"] if not _job_is_due(job)]
+    blocks = [head]
+    if due_jobs:
+        blocks.append('<h2 class="strip">Consigliato</h2>')
+        for job in due_jobs:
+            blocks.append(_open_job_html(item["external_id"], job))
+    if confirm_jobs:
+        inner = "".join(_open_job_html(item["external_id"], job) for job in confirm_jobs)
+        blocks.append(
+            '<details class="paid-block">'
+            f'<summary>Da confermare · {len(confirm_jobs)}</summary>'
+            f'<div class="paid-rows">{inner}</div></details>'
+        )
     blocks.append('<h2 class="strip">Storia</h2>')
     if not detail["done"]:
         blocks.append('<p class="quiet">Nessun intervento.</p>')
