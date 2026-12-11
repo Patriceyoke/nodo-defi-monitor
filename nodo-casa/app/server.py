@@ -7,6 +7,7 @@ import json
 import os
 import re
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
@@ -611,17 +612,221 @@ def _card_lines_html(lines: list[dict]) -> str:
     return "".join(rows)
 
 
-def _spese_toggles(periodo: str, with_cards: bool) -> str:
+def _spese_toggles(periodo: str, with_cards: bool, anno: str = "") -> str:
     carte_flag = "1" if with_cards else "0"
     card_other = "0" if with_cards else "1"
     card_label = "Senza carte" if with_cards else "Con carte"
+    extra = f"&amp;anno={esc(anno)}" if periodo == "mesi" and anno else ""
     return (
         '<p class="toggle">'
-        f'<a class="{"on" if periodo != "anno" else ""}" href="/spese?periodo=mese&amp;carte={carte_flag}">Mese scorso</a>'
+        f'<a class="{"on" if periodo == "mese" else ""}" href="/spese?periodo=mese&amp;carte={carte_flag}">Mese scorso</a>'
         f'<a class="{"on" if periodo == "anno" else ""}" href="/spese?periodo=anno&amp;carte={carte_flag}">Quest\'anno</a>'
-        f'<a class="toggle-side" href="/spese?periodo={esc(periodo)}&amp;carte={card_other}">{esc(card_label)}</a>'
+        f'<a class="{"on" if periodo == "mesi" else ""}" href="/spese?periodo=mesi&amp;carte={carte_flag}">Per mese</a>'
+        f'<a class="toggle-side" href="/spese?periodo={esc(periodo)}&amp;carte={card_other}{extra}">{esc(card_label)}</a>'
         "</p>"
     )
+
+
+MONTH_NAMES = (
+    "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno",
+    "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre",
+)
+CURRENCY_TITLES = {"THB": "Baht", "USD": "Dollari", "EUR": "Euro"}
+
+
+def _money_whole(value, currency: str) -> str:
+    """Whole units for scanning: ฿12.300, 1.250 USD."""
+    dec = Decimal(str(value)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    if currency == "THB":
+        return logic.format_baht(dec)
+    text = logic.format_card_amount(dec, currency).replace(",00", "")
+    return text
+
+
+def _month_name(key: str, year: bool = False) -> str:
+    name = MONTH_NAMES[int(key[5:7]) - 1]
+    return f"{name} {key[:4]}" if year else name
+
+
+def _mesi_chart(series: dict) -> str:
+    """Stacked columns, one per month. The highest month sits on a pale amber band."""
+    months = series["months"]
+    currency = series["currency"]
+    count = len(months)
+    width, height, top, bottom = 360, 200, 28, 22
+    plot = height - top - bottom
+    peak_value = float(max(row["total"] for row in months)) or 1.0
+    slot = width / max(count, 1)
+    bar_w = min(26.0, slot * 0.62)
+    parts = []
+    if series.get("average") is not None and count > 1:
+        y = top + plot - float(series["average"]) / peak_value * plot
+        parts.append(
+            f'<line x1="0" y1="{y:.1f}" x2="{width}" y2="{y:.1f}" stroke="#5c5346" stroke-width="1.2" '
+            'stroke-dasharray="4 4" opacity="0.7"/>'
+        )
+    for index, row in enumerate(months):
+        cx = slot * index + slot / 2
+        x = cx - bar_w / 2
+        is_peak = row["month"] == series["peak"]
+        if is_peak:
+            parts.append(
+                f'<rect x="{slot * index:.1f}" y="2" width="{slot:.1f}" height="{height - 4}" rx="8" '
+                'fill="#8a5a12" opacity="0.13"/>'
+            )
+        y_base = top + plot
+        opacity = "0.55" if row["partial"] else "1"
+        for value, color in ((row["casa_total"], "#1e6b45"), (row["card_total"], "#7a2e0e")):
+            seg = float(value) / peak_value * plot
+            if seg <= 0:
+                continue
+            y_base -= seg
+            parts.append(
+                f'<rect x="{x:.1f}" y="{y_base:.1f}" width="{bar_w:.1f}" height="{seg:.1f}" '
+                f'fill="{color}" opacity="{opacity}"/>'
+            )
+        if is_peak:
+            parts.append(
+                f'<text x="{cx:.1f}" y="{max(y_base - 6, 14):.1f}" text-anchor="middle" font-size="13" '
+                f'font-weight="800" fill="#8a5a12">{esc(_money_whole(row["total"], currency))}</text>'
+            )
+        parts.append(
+            f'<text x="{cx:.1f}" y="{height - 6}" text-anchor="middle" font-size="11" '
+            f'font-weight="{800 if is_peak else 600}" fill="#1c1915">{esc(logic.MONTHS[int(row["month"][5:7]) - 1])}</text>'
+        )
+    return (
+        f'<svg class="mesi-chart" viewBox="0 0 {width} {height}" role="img" '
+        f'aria-label="Spesa per mese in {esc(currency)}">{"".join(parts)}</svg>'
+    )
+
+
+def _mesi_rank(series: dict) -> str:
+    currency = series["currency"]
+    average = series.get("average")
+    ranked = sorted(series["months"], key=lambda row: (-row["total"], row["month"]), reverse=False)
+    peak_value = float(ranked[0]["total"]) or 1.0
+    rows = []
+    for position, row in enumerate(ranked, start=1):
+        width = max(4, float(row["total"]) / peak_value * 100)
+        tags = ""
+        if row["month"] == series["peak"]:
+            tags += '<span class="tag hot">più alto</span>'
+        if row["partial"]:
+            tags += '<span class="tag">in corso</span>'
+        note = ""
+        if average and not row["partial"] and float(average) > 0 and len(series["months"]) > 1:
+            delta = int(((row["total"] - average) / average * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+            if delta:
+                note = f'<span class="sub">{"+" if delta > 0 else "−"}{abs(delta)}% sulla media</span>'
+        detail = []
+        base = float(row["total"]) or 1.0
+        for part in row["casa"]:
+            color = CHART_COLORS.get(part["id"], "#1e6b45")
+            detail.append(
+                '<div class="cat-row">'
+                f'<span class="cat-top"><span class="cat-name">{esc(part["label"])}</span>'
+                f'<span class="cat-meta">{esc(_money_whole(part["amount"], currency))}</span></span>'
+                f'<span class="bar"><span style="width:{max(3, float(part["amount"]) / base * 100):.1f}%;background:{color}"></span></span>'
+                "</div>"
+            )
+        for part in row["cards"]:
+            detail.append(
+                '<div class="cat-row">'
+                f'<span class="cat-top"><span class="cat-name">{esc(part["name"])}</span>'
+                f'<span class="cat-meta">{esc(_money_whole(part["amount"], currency))}</span></span>'
+                f'<span class="bar"><span style="width:{max(3, float(part["amount"]) / base * 100):.1f}%;background:#7a2e0e"></span></span>'
+                "</div>"
+            )
+        if row["top"]:
+            words = " · ".join(
+                f'{esc(item["label"])} {esc(_money_whole(item["amount"], currency))}' for item in row["top"]
+            )
+            detail.append(f'<p class="sub mesi-top">Sulle carte: {words}</p>')
+        hot = " hot" if row["month"] == series["peak"] else ""
+        rows.append(
+            f'<details class="mese-row{hot}"><summary>'
+            f'<span class="mese-pos">{position}</span>'
+            '<span class="mese-main">'
+            f'<span class="cat-top"><span class="cat-name">{esc(_month_name(row["month"], True))}{tags}</span>'
+            f'<span class="cat-meta">{esc(_money_whole(row["total"], currency))}</span></span>'
+            f'<span class="bar"><span class="stk" style="width:{width:.1f}%">'
+            f'<i style="flex:{float(row["casa_total"]):.2f};background:#1e6b45"></i>'
+            f'<i style="flex:{float(row["card_total"]):.2f};background:#7a2e0e"></i></span></span>'
+            f'{note}</span></summary>'
+            f'<div class="mese-detail">{"".join(detail)}</div></details>'
+        )
+    return "".join(rows)
+
+
+def _mesi_block(series: dict, with_cards: bool) -> str:
+    currency = series["currency"]
+    peak = next(row for row in series["months"] if row["month"] == series["peak"])
+    average = series.get("average")
+    stats = [
+        ("Mese più alto", _money_whole(peak["total"], currency), _month_name(peak["month"], True)),
+        ("Totale", _money_whole(series["total"], currency), f'{len(series["months"])} mesi'),
+        (
+            "Media al mese",
+            _money_whole(average, currency) if average is not None else "—",
+            "mesi chiusi" if average is not None else "serve un mese chiuso",
+        ),
+    ]
+    tiles = "".join(
+        f'<div class="mesi-stat{" hot" if label == "Mese più alto" else ""}">'
+        f'<span class="sub">{esc(label)}</span><strong>{esc(value)}</strong><span class="sub">{esc(note)}</span></div>'
+        for label, value, note in stats
+    )
+    has_casa = any(row["casa_total"] > 0 for row in series["months"])
+    has_cards = any(row["card_total"] > 0 for row in series["months"])
+    legend = ""
+    if has_casa:
+        legend += '<span><i class="swatch" style="background:#1e6b45"></i>Casa e scadenze</span>'
+    if has_cards:
+        legend += '<span><i class="swatch" style="background:#7a2e0e"></i>Carte</span>'
+    if series.get("average") is not None and len(series["months"]) > 1:
+        legend += '<span><i class="swatch dash"></i>Media</span>'
+    return (
+        '<section class="mesi-block">'
+        f'<h2>Mese per mese · {esc(CURRENCY_TITLES.get(currency, currency))}</h2>'
+        f'<div class="mesi-stats">{tiles}</div>'
+        f'{_mesi_chart(series)}'
+        f'<p class="legend">{legend}</p>'
+        '<h3>Dal più alto al più basso</h3>'
+        f'{_mesi_rank(series)}'
+        "</section>"
+    )
+
+
+def _mesi_chips(data: dict, with_cards: bool) -> str:
+    if not data["years"]:
+        return ""
+    carte = "1" if with_cards else "0"
+    chips = [
+        f'<a class="chip{" on" if not data["anno"] else ""}" href="/spese?periodo=mesi&amp;carte={carte}">Ultimi 12 mesi</a>'
+    ]
+    for year in reversed(data["years"]):
+        on = " on" if data["anno"] == year else ""
+        chips.append(f'<a class="chip{on}" href="/spese?periodo=mesi&amp;carte={carte}&amp;anno={esc(year)}">{esc(year)}</a>')
+    return f'<p class="chips">{"".join(chips)}</p>'
+
+
+def page_spese_mesi(with_cards: bool = True, anno: str = "") -> str:
+    data = logic.monthly_spending(with_cards, anno)
+    if data["empty"]:
+        inner = '<p class="empty">Ancora nessun pagamento con importo da mostrare mese per mese.</p>'
+    else:
+        inner = "".join(_mesi_block(series, with_cards) for series in data["series"])
+        if with_cards:
+            inner += '<p class="sub mesi-note">Baht e dollari restano separati. La spesa in baht somma le scadenze pagate e le carte in baht.</p>'
+        else:
+            inner += '<p class="sub mesi-note">Senza carte: solo scadenze pagate, in baht.</p>'
+    body = (
+        '<article class="card spese-page"><h1>Spese</h1>'
+        f"{_spese_toggles('mesi', with_cards, data['anno'])}"
+        f"{_mesi_chips(data, with_cards)}{inner}"
+        "</article>"
+    )
+    return layout("Spese · Per mese", body, "spese")
 
 
 def _card_tiles_html(cards: list, shown: dict) -> str:
@@ -672,7 +877,9 @@ def _currency_columns_html(periodo: str, charts: list, analysis: list, tiles_by_
     return f'<div class="currency-grid">{"".join(cols)}</div>'
 
 
-def page_spese(periodo: str = "mese", with_cards: bool = True) -> str:
+def page_spese(periodo: str = "mese", with_cards: bool = True, anno: str = "") -> str:
+    if periodo == "mesi":
+        return page_spese_mesi(with_cards, anno)
     if periodo not in ("mese", "anno"):
         periodo = "mese"
     spese = logic.spending(periodo, with_cards)
@@ -983,6 +1190,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/home":
             self._json(200, logic.home())
             return
+        if path == "/api/spese/mesi":
+            query = parse_qs(urlparse(self.path).query)
+            carte = (query.get("carte") or ["0"])[0] == "1"
+            anno = (query.get("anno") or [""])[0]
+            self._json(200, logic.monthly_spending_public(logic.monthly_spending(carte, anno)))
+            return
         if path == "/api/spese":
             query = parse_qs(urlparse(self.path).query)
             periodo = (query.get("periodo") or ["mese"])[0]
@@ -1058,7 +1271,8 @@ class Handler(BaseHTTPRequestHandler):
             query = parse_qs(urlparse(self.path).query)
             periodo = (query.get("periodo") or query.get("spese") or ["mese"])[0]
             with_cards = (query.get("carte") or ["1"])[0] != "0"
-            self._html(200, page_spese(periodo, with_cards))
+            anno = (query.get("anno") or [""])[0]
+            self._html(200, page_spese(periodo, with_cards, anno))
             return
         if path == "/schema":
             self._html(200, page_schema())
