@@ -2716,3 +2716,135 @@ def card_spend_analysis(periodo: str, loaded: list | None = None) -> list[dict]:
                 ]
         blocks.append(block)
     return blocks
+
+
+def _month_key(year: int, month: int) -> str:
+    return f"{year:04d}-{month:02d}"
+
+
+def monthly_spending(include_cards: bool, anno: str = "") -> dict:
+    """Spending month by month, one series per currency. Baht and dollars are never added.
+
+    Baht = paid deadlines (casa, garage, documenti...) plus baht cards. Dollars = dollar cards only.
+    Cards are left out entirely when include_cards is False. The current month is flagged as partial.
+    """
+    today = today_bkk()
+    current = _month_key(today.year, today.month)
+    casa: dict[str, dict[str, Decimal]] = {}
+    cards: dict[tuple[str, str], dict[str, Decimal]] = {}
+    card_cats: dict[tuple[str, str], dict[str, Decimal]] = {}
+    with _db_lock() as conn:
+        items = _load(conn)
+        for item in items:
+            cat = item_category(item["section"], item["payload"])
+            for entry in item["history"]:
+                if entry["kind"] not in ("pagato", "fatto"):
+                    continue
+                stamp = str(entry["paid_at"] or "")
+                if len(stamp) < 7 or stamp[:7] > current:
+                    continue
+                amount = _parse_amount(entry["amount_thb"])
+                if amount is None or amount <= 0:
+                    continue
+                slot = casa.setdefault(stamp[:7], {})
+                slot[cat] = slot.get(cat, Decimal("0")) + amount
+        if include_cards:
+            names = {row["id"]: row["name"] for row in conn.execute("SELECT id, name FROM cards")}
+            txs: dict[tuple[str, str], list] = {}
+            for row in conn.execute("SELECT * FROM card_tx"):
+                txs.setdefault((row["card_id"], row["month"]), []).append(dict(row))
+            for row in conn.execute("SELECT * FROM card_months"):
+                month = str(row["month"] or "")
+                if len(month) < 7 or month[:7] > current:
+                    continue
+                currency = row["currency"] or "THB"
+                spend, _baht, _complete = _month_spend(row, txs.get((row["card_id"], row["month"]), []), currency)
+                amount = _parse_amount(spend)
+                if not amount or amount <= 0:
+                    continue
+                slot = cards.setdefault((names.get(row["card_id"]) or "", currency), {})
+                slot[month[:7]] = slot.get(month[:7], Decimal("0")) + amount
+    if include_cards:
+        for item in _load_chart_rows():
+            month = str(item.get("month") or item.get("ym") or "")[:7]
+            if len(month) < 7 or month > current:
+                continue
+            slot = card_cats.setdefault((item["ccy"], month), {})
+            slot[item["cat"]] = slot.get(item["cat"], Decimal("0")) + item["value"]
+
+    data_months = set(casa) | {m for series in cards.values() for m in series}
+    years = sorted({m[:4] for m in data_months})
+    anno = str(anno or "").strip()
+    if anno.isdigit() and anno in years:
+        last = 12 if int(anno) < today.year else today.month
+        window = [_month_key(int(anno), n) for n in range(1, last + 1)]
+        label = anno
+    else:
+        anno = ""
+        label = "Ultimi 12 mesi"
+        window = [_month_key(*_shift_month(today.year, today.month, -k)) for k in range(11, -1, -1)]
+    first = next((m for m in window if m in data_months), None)
+    window = [m for m in window if first and m >= first]
+
+    out_series = []
+    for currency in ("THB", "USD", "EUR"):
+        months = []
+        for month in window:
+            cats = {k: v for k, v in (casa.get(month) or {}).items() if currency == "THB" and v > 0}
+            card_rows = [
+                {"name": name, "amount": series[month]}
+                for (name, ccy), series in sorted(cards.items())
+                if ccy == currency and month in series
+            ]
+            casa_total = sum(cats.values(), Decimal("0"))
+            card_total = sum((row["amount"] for row in card_rows), Decimal("0"))
+            top = sorted(
+                ((k, v) for k, v in (card_cats.get((currency, month)) or {}).items() if v > 0),
+                key=lambda pair: (-pair[1], pair[0]),
+            )[:3]
+            months.append({
+                "month": month,
+                "partial": month == current,
+                "total": casa_total + card_total,
+                "casa_total": casa_total,
+                "card_total": card_total,
+                "casa": [{"id": k, "label": CATEGORY_LABELS[k], "amount": cats[k]} for k in CATEGORIES if k in cats],
+                "cards": card_rows,
+                "top": [{"label": k, "amount": v} for k, v in top],
+            })
+        if not any(row["total"] > 0 for row in months):
+            continue
+        shown = [row for row in months if row["total"] > 0 or row["month"] < current]
+        while shown and shown[0]["total"] <= 0:
+            shown.pop(0)
+        closed = [row["total"] for row in shown if not row["partial"] and row["total"] > 0]
+        every = [row["total"] for row in shown if row["total"] > 0]
+        peak = max(shown, key=lambda row: (row["total"], row["month"]))
+        out_series.append({
+            "currency": currency,
+            "months": shown,
+            "total": sum(every, Decimal("0")),
+            "average": (sum(closed, Decimal("0")) / len(closed)) if closed else None,
+            "peak": peak["month"],
+        })
+    return {
+        "anno": anno,
+        "label": label,
+        "years": years if len(years) > 1 else [],
+        "carte": bool(include_cards),
+        "series": out_series,
+        "empty": not out_series,
+    }
+
+
+def monthly_spending_public(data: dict) -> dict:
+    """The same numbers with amounts as plain text, ready for JSON."""
+    def clean(value):
+        if isinstance(value, Decimal):
+            return _amount_text(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        if isinstance(value, dict):
+            return {key: clean(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [clean(item) for item in value]
+        return value
+    return clean(data)
