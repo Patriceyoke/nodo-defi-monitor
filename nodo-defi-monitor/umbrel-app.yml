@@ -2,14 +2,15 @@ manifestVersion: 1
 id: nodo-defi-monitor
 category: finance
 name: Monitor DeFi
-version: "0.8.4"
+version: "0.8.5"
 tagline: "Tieni d'occhio la DeFi in sola lettura, divisa tra Io e Moglie"
 icon: https://raw.githubusercontent.com/Patriceyoke/nodo-defi-monitor/main/nodo-defi-monitor/icon.png
 description: >-
   Monitor DeFi è un'app in sola lettura per seguire posizioni DeFi su Ethereum
   (Lido, Rocket Pool, Aave v3, Aave v4, Compound v3, Fluid, Spark, SparkLend, Sky, Maple)
   e Fluid fUSDT su BNB Chain. Lo storico orario e la stima del rendimento reale
-  restano sul volume dati.
+  restano sul volume dati. Nella scheda Ripartizione ogni posizione mostra lo
+  yield attuale e la media a 7 giorni, calcolata su quello storico.
 
   Ogni indirizzo ha un titolare, Io o Moglie. Tutte le viste e i tool
   MCP accettano il filtro io / moglie / tutti. L'app suggerisce al massimo
@@ -40,7 +41,7 @@ description: >-
   controlla anche USDC e USDT sotto un dollaro, stETH, la liquidità di Fluid
   e il Core Hub di Aave V4.
 releaseNotes: >-
-  0.8.4: ogni avviso di rischio può avvisare anche Grok Bot con un webhook (indirizzo e chiave nelle Impostazioni, solo etichette, mai indirizzi o importi, stesso avviso al massimo ogni 6 ore). Nuovi controlli leggeri ogni 15 minuti: USDC e USDT sotto un dollaro, stETH sotto ETH, liquidità di Fluid e Core Hub di Aave V4 (utilizzo e pause). Aggiorna l'app, non disinstallarla: il database resta.
+  0.8.5: nella scheda Ripartizione, accanto a ogni posizione, lo yield attuale e la media degli ultimi 7 giorni calcolata sullo storico già salvato in locale. Se lo storico è più corto di una settimana, la media usa i giorni disponibili. Aggiorna l'app, non disinstallarla: il database resta.
 developer: Nodo
 website: https://github.com/Patriceyoke/nodo-defi-monitor
 dependencies: []

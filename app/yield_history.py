@@ -6,12 +6,20 @@ A price move with the same amount is not interest. Months use Asia/Bangkok.
 """
 from __future__ import annotations
 
+import time
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
 BANGKOK = ZoneInfo("Asia/Bangkok")
 YEAR_SECONDS = 365.25 * 86400
+DAY_SECONDS = 86400
+APY7_DAYS = 7
+# A shorter window than one day is not an average yet.
+APY7_MIN_SPAN = DAY_SECONDS
+# Hourly rows miss an exact day boundary by up to one interval. Applied only
+# after the 24-hour minimum, so 23 hours still has no average.
+APY7_DAY_SLACK = 2 * 3600
 NOTE = (
     "Stima. Conta solo la crescita della quantità tra uno snapshot e l'altro, "
     "valutata al prezzo di adesso. Un versamento o un prelievo molto più grande "
@@ -212,3 +220,115 @@ def build(rows: list[dict[str, Any]] | None, *, now: int | None = None) -> dict[
             "by_wallet": by_wallet,
         },
     }
+
+
+def _moment(now: int | None) -> int:
+    if now is None:
+        return int(time.time())
+    try:
+        return int(now)
+    except (TypeError, ValueError):
+        return int(time.time())
+
+
+def _coverage_days(span_seconds: int) -> int:
+    """Whole days of history. Under 24 hours is 0. A full week is 7."""
+    span = int(span_seconds)
+    if span < APY7_MIN_SPAN:
+        return 0
+    days = (span + APY7_DAY_SLACK) // DAY_SECONDS
+    return max(1, min(APY7_DAYS, int(days)))
+
+
+def _snapshot_apy(rows: list[dict[str, Any]]) -> float | None:
+    """One reading for one hour. Several rows of the same position are USD-weighted."""
+    weighted = 0.0
+    base = 0.0
+    plain: list[float] = []
+    for row in rows:
+        apy = _num(row.get("apy"))
+        if apy is None:
+            continue
+        usd = _num(row.get("value_usd"))
+        if usd is None:
+            usd = _num(row.get("usd"))
+        weight = abs(usd) if usd else 0.0
+        if weight > 0:
+            weighted += weight * apy
+            base += weight
+        else:
+            plain.append(apy)
+    if base > 0:
+        return weighted / base
+    if plain:
+        return sum(plain) / len(plain)
+    return None
+
+
+def apy7_index(
+    history_rows: list[dict[str, Any]] | None,
+    *,
+    now: int | None = None,
+) -> dict[tuple[str, str, str, str, str], dict[str, Any]]:
+    """Rolling 7-day mean APY for each position in one owner's hourly history.
+
+    ``history_rows`` are payloads from ``get_history`` for a single bucket
+    (``io``, ``moglie`` or ``tutti``). Null APY readings are skipped. Snapshots
+    older than seven days are ignored. If the position's snapshots in that
+    window span less than 24 hours, ``apy7`` is None and ``apy7_days`` is 0.
+    Otherwise ``apy7`` is the mean of the non-null readings and ``apy7_days``
+    is how many days that window actually covers, from 1 to 7.
+    """
+    moment = _moment(now)
+    start = moment - APY7_DAYS * DAY_SECONDS
+    buckets: dict[tuple[str, str, str, str, str], dict[int, list[dict[str, Any]]]] = {}
+    for row in history_rows or []:
+        if not isinstance(row, dict) or row.get("ts") is None:
+            continue
+        try:
+            ts = int(row["ts"])
+        except (TypeError, ValueError):
+            continue
+        if ts < start or ts > moment:
+            continue
+        grouped: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = {}
+        for pos in row.get("positions") or []:
+            if not isinstance(pos, dict):
+                continue
+            grouped.setdefault(_position_key(pos), []).append(pos)
+        for key, poses in grouped.items():
+            buckets.setdefault(key, {}).setdefault(ts, []).extend(poses)
+    out: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+    for key, by_ts in buckets.items():
+        stamps = sorted(by_ts)
+        span = stamps[-1] - stamps[0] if len(stamps) > 1 else 0
+        days = _coverage_days(span)
+        readings: list[float] = []
+        for ts in stamps:
+            apy = _snapshot_apy(by_ts[ts])
+            if apy is not None:
+                readings.append(apy)
+        average = round(sum(readings) / len(readings), 4) if readings and days else None
+        out[key] = {"apy7": average, "apy7_days": days}
+    return out
+
+
+def attach_apy7(
+    positions: list[dict[str, Any]] | None,
+    history_rows: list[dict[str, Any]] | None,
+    *,
+    now: int | None = None,
+) -> list[dict[str, Any]]:
+    """Set ``apy7`` and ``apy7_days`` on each position. Missing history is null / 0."""
+    index = apy7_index(history_rows, now=now)
+    for row in positions or []:
+        if not isinstance(row, dict):
+            continue
+        found = index.get(_position_key(row))
+        if found:
+            row["apy7"] = found["apy7"]
+            row["apy7_days"] = found["apy7_days"]
+        else:
+            row["apy7"] = None
+            row["apy7_days"] = 0
+    return positions or []

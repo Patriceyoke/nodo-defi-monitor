@@ -313,6 +313,36 @@ function paintCardTitles() {
     split.textContent = window.NodoScope.cardTitle("Ripartizione", shown);
   }
 }
+function yieldDelta(current, average) {
+  if (current == null || average == null) return "";
+  const delta = Number(current) - Number(average);
+  if (!Number.isFinite(delta)) return "";
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded === 0) return "";
+  const abs = Math.abs(rounded).toLocaleString("it-IT", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const up = rounded > 0;
+  const title = up ? "Sopra la media del periodo" : "Sotto la media del periodo";
+  return `<span class="apy-delta ${up ? "up" : "down"}" title="${title}">${up ? "+" : "−"}${abs}</span>`;
+}
+function daysNote(days) {
+  const n = Number(days);
+  if (!Number.isFinite(n) || n < 1 || n >= 7) return "";
+  const title = n === 1
+    ? "Media sull'unico giorno di storico disponibile"
+    : `Media sui ${n} giorni di storico disponibili`;
+  return `<span class="apy-days" title="${title}">${n}g</span>`;
+}
+function apy7Cell(apy, apy7, days) {
+  if (apy7 == null || !Number.isFinite(Number(apy7))) return "—";
+  return `${pct(apy7)}${daysNote(days)}${yieldDelta(apy, apy7)}`;
+}
+function allocCells(nameHtml, share, usd, apy, apy7, days) {
+  return `${nameHtml}
+    <td class="num">${share}</td>
+    <td class="num col-value">${money(usd)}</td>
+    <td class="num">${pct(apy)}</td>
+    <td class="num yield">${apy7Cell(apy, apy7, days)}</td>`;
+}
 function renderSplit(data) {
   paintCardTitles();
   const owner = state.wallet ? "tutti" : (state.chartOwner || "tutti");
@@ -320,31 +350,44 @@ function renderSplit(data) {
     if (state.wallet) return walletKey(row) === state.wallet;
     return owner === "tutti" || row.owner === owner;
   });
-  const grouped = new Map();
-  rows.forEach((row) => {
-    const value = Number(row.usd) || 0;
-    if (value <= 0) return;
-    const label = `${row.protocol || "Posizione"} · ${row.asset || ""}`.trim();
-    grouped.set(label, (grouped.get(label) || 0) + value);
-  });
-  const parts = [...grouped.entries()].sort((a, b) => b[1] - a[1]);
-  const total = parts.reduce((sum, item) => sum + item[1], 0);
+  const alloc = window.NodoAlloc;
+  const parts = alloc ? alloc.groupAllocation(rows) : [];
+  const summed = alloc ? alloc.allocationTotal(rows) : { usd: 0, apy: null, apy7: null, apy7Days: 0 };
+  const total = summed.usd;
   const legend = $("#chart-legend");
   const canvas = document.getElementById("chart-split");
-  if (!parts.length || !canvas) {
+  if (!parts.length) {
     if (charts["chart-split"]) { charts["chart-split"].destroy(); charts["chart-split"] = null; }
-    if (legend) legend.innerHTML = `<li class="mini">Nessuna posizione con un valore in questa vista.</li>`;
+    if (legend) legend.innerHTML = `<p class="mini">Nessuna posizione con un valore in questa vista.</p>`;
     return;
   }
   const colors = parts.map((_, index) => PALETTE[index % PALETTE.length]);
   if (legend) {
-    legend.innerHTML = parts.map(([label, value], index) => `
-      <li><span class="swatch" style="background:${colors[index]}"></span>${escapeHtml(label)} · ${pct((value / total) * 100)}</li>
-    `).join("");
+    const body = parts.map((part, index) => {
+      const share = total > 0 ? pct((part.usd / total) * 100) : "—";
+      const name = `<th scope="row" class="col-pos"><span class="pos"><span class="swatch" style="background:${colors[index]}"></span><span class="pos-name" title="${escapeHtml(part.label)}">${escapeHtml(part.label)}</span></span></th>`;
+      return `<tr>${allocCells(name, share, part.usd, part.apy, part.apy7, part.apy7Days)}</tr>`;
+    }).join("");
+    const totalName = `<th scope="row" class="col-pos">Totale</th>`;
+    const foot = allocCells(totalName, pct(100), total, summed.apy, summed.apy7, summed.apy7Days);
+    legend.innerHTML = `<table class="alloc-table">
+      <thead>
+        <tr>
+          <th scope="col" class="col-pos">Posizione</th>
+          <th scope="col" class="num">Quota</th>
+          <th scope="col" class="num col-value">Valore</th>
+          <th scope="col" class="num">Yield attuale</th>
+          <th scope="col" class="num">Media 7g</th>
+        </tr>
+      </thead>
+      <tbody>${body}</tbody>
+      <tfoot><tr class="sum">${foot}</tr></tfoot>
+    </table>`;
   }
+  if (!canvas) return;
   paintChart("chart-split", {
     type: "doughnut",
-    data: { labels: parts.map(([label]) => label), datasets: [{ data: parts.map((item) => item[1]), backgroundColor: colors, borderWidth: 0 }] },
+    data: { labels: parts.map((part) => part.label), datasets: [{ data: parts.map((part) => part.usd), backgroundColor: colors, borderWidth: 0 }] },
     options: {
       plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => ` ${c.label}: ${money(c.raw)} · ${pct((c.raw / total) * 100)}` } } },
       cutout: "58%",

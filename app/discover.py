@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from .config import APP_VERSION
 from .majors import LLAMA_PROJECTS, llama_chain
 
 log = logging.getLogger("monitor.discover")
@@ -375,7 +376,7 @@ async def _token_balances(host: str, address: str) -> list[dict[str, Any]]:
     url = f"{host}/api/v2/addresses/{address}/token-balances"
     try:
         async with httpx.AsyncClient(timeout=8.0) as client:
-            response = await client.get(url, headers={"User-Agent": "monitor-defi/0.8.4"})
+            response = await client.get(url, headers={"User-Agent": f"monitor-defi/{APP_VERSION}"})
             response.raise_for_status()
             data = response.json()
     except Exception:
