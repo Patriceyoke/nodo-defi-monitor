@@ -237,6 +237,22 @@ tr:hover td { background: #F8FAFC; }
 .legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 14px; }
 .legend li { display: flex; align-items: center; gap: 8px; font-size: 18px; color: var(--ink); }
 .swatch { width: 10px; height: 10px; border-radius: 99px; flex: none; }
+.alloc-table { width: 100%; table-layout: fixed; margin-top: 8px; }
+.alloc-table th, .alloc-table td { padding: 10px 6px; vertical-align: middle; }
+.alloc-table thead th { font-size: 15px; line-height: 1.2; vertical-align: bottom; }
+.alloc-table thead th.num { white-space: normal; }
+.alloc-table .num { text-align: right; font-variant-numeric: tabular-nums; font-weight: 750; white-space: nowrap; }
+.alloc-table tbody tr:hover th { background: #F8FAFC; }
+.alloc-table .col-pos { width: 32%; text-align: left; font-weight: 750; }
+.alloc-table .pos { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.alloc-table .pos-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.alloc-table tr.sum th, .alloc-table tr.sum td { background: #FAFAF9; font-weight: 800; }
+.apy-delta, .apy-days {
+  display: inline-block; margin-left: 4px; font-size: 0.75em; font-weight: 750;
+  font-variant-numeric: tabular-nums; vertical-align: baseline;
+}
+.apy-delta.up { color: var(--ok); }
+.apy-delta.down { color: var(--warn); }
 .alert-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .alert-banner a { font-weight: 700; }
 .chart-box.owners { height: 220px; margin-bottom: 8px; }
@@ -296,6 +312,14 @@ form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   header.appbar .wrap { flex-wrap: wrap; }
   .btn, button.btn, .segmented button { min-height: 48px; }
   th, td { padding: 10px 6px; }
+  .alloc-table { table-layout: fixed; width: 100%; }
+  .alloc-table .col-value { display: none; }
+  .alloc-table .col-pos { width: 44%; }
+  .alloc-table th, .alloc-table td { padding: 8px 3px; font-size: 16px; }
+  .alloc-table thead th { font-size: 13px; }
+  .alloc-table .num, .alloc-table td.yield { white-space: normal; }
+  .alloc-table .pos-name { white-space: normal; overflow: visible; text-overflow: unset; }
+  .apy-delta, .apy-days { margin-left: 3px; }
 }
 :root[data-theme="dark"] {
   --bg: #0C1116;
@@ -331,6 +355,10 @@ form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 :root[data-theme="dark"] .segmented button.on { background: #243041; color: var(--ink); }
 :root[data-theme="dark"] tr.sum td,
 :root[data-theme="dark"] tr:hover td { background: #1F2933; }
+:root[data-theme="dark"] .alloc-table tr.sum th,
+:root[data-theme="dark"] .alloc-table tr.sum td,
+:root[data-theme="dark"] .alloc-table tbody tr:hover th,
+:root[data-theme="dark"] .alloc-table tbody tr:hover td { background: #1F2933; }
 :root[data-theme="dark"] .pill.ok { color: #D1FAE5; }
 :root[data-theme="dark"] .pill.warn { color: #FEF3C7; }
 :root[data-theme="dark"] .pill.bad { color: #FFE4E6; }

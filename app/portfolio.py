@@ -970,6 +970,15 @@ async def snapshot(owner: str = "tutti", force: bool = False, *, fresh_nfts: boo
     notes = consistency_notes(data["positions"], built_totals, income)
     summaries = _security_summary(owner)
     annotate_light_alerts(security, ens_alerts, summaries, data["positions"], owner)
+    shown = [dict(row) if isinstance(row, dict) else row for row in positions]
+    try:
+        yield_history.attach_apy7(shown, series_rows, now=data.get("ts"))
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Media a 7 giorni non calcolata: %s", exc)
+        for row in shown:
+            if isinstance(row, dict):
+                row["apy7"] = None
+                row["apy7_days"] = 0
     return {
         "owner": owner,
         "ts": data["ts"],
@@ -984,7 +993,7 @@ async def snapshot(owner: str = "tutti", force: bool = False, *, fresh_nfts: boo
         "position_summary": position_summary(data["positions"]),
         "positions_open": (db.get_setting("positions_open", "1") or "1") != "0",
         "sources": data.get("sources") or {},
-        "positions": positions,
+        "positions": shown,
         "unknown_tokens": [
             row for row in (data.get("unknown_tokens") or [])
             if filter_owner(owner, row.get("owner"))
