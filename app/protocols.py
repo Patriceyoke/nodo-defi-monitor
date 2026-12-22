@@ -350,7 +350,9 @@ TOKENS: list[dict] = [
             rate_mode="per_share", rate_target=row["accountant"], rate_selector="679aefce",
             rate_decimals=row["rate_decimals"], underlying_decimals=row["base_decimals"],
             price=row["base"],
-            llama_project="etherfi-liquid", llama_symbol=row["asset"],
+            # DefiLlama lists these pools as project "ether.fi-liquid" with symbols
+            # LIQUIDETH / LIQUIDUSD / LIQUIDBTC, not the underlying asset.
+            llama_project="ether.fi-liquid", llama_symbol=row["name"].upper(),
         )
         for row in ETHERFI_LIQUID
     ],
