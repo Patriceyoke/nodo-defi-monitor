@@ -452,21 +452,24 @@ function healthStatusBlock(loan, debtRows, showWallet) {
   }
   const value = Number(loan.health_factor);
   const tone = api.toneFor(value);
-  const who = showWallet && loan.label ? " · " + escapeHtml(loan.label) : "";
+  const who = showWallet && loan.label ? `<p class="mini health-wallet">Prestito ${escapeHtml(loan.label)}</p>` : "";
   const room = formatRoom(api.liquidationRoomPct(value));
-  const roomText = room ? " · margine " + room : "";
+  const roomText = room ? " · " + room : "";
   return `<div class="health-status ${tone}" role="status">
     <div class="health-lights" aria-hidden="true">
       <span class="health-light ok${tone === "ok" ? " on" : ""}"></span>
       <span class="health-light warn${tone === "warn" ? " on" : ""}"></span>
       <span class="health-light bad${tone === "bad" ? " on" : ""}"></span>
     </div>
-    <dl class="headline">
-      <dt>Health factor</dt>
-      <dd>${healthPill(value, formatHealth(value) + " · " + escapeHtml(api.statusLabel(value)) + who)}</dd>
-      <dt>Rischio liquidazione</dt>
-      <dd>${healthPill(value, escapeHtml(api.liquidationLabel(value)) + roomText)}</dd>
-    </dl>
+    <div>
+      <dl class="headline">
+        <dt>Health factor</dt>
+        <dd>${healthPill(value, formatHealth(value) + " · " + escapeHtml(api.statusLabel(value)))}</dd>
+        <dt>Rischio liquidazione</dt>
+        <dd>${healthPill(value, escapeHtml(api.liquidationLabel(value)) + roomText)}</dd>
+      </dl>
+      ${who}
+    </div>
   </div>`;
 }
 function walletKey(row) {
