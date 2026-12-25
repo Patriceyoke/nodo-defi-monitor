@@ -7,6 +7,8 @@
   const WATCH = 2.0;
   const HIGH = 1.6;
   const URGENT = 1.3;
+  const GAUGE_MIN = 1.0;
+  const GAUGE_MAX = 3.0;
 
   function finiteHealth(value) {
     if (value == null || value === "") return null;
@@ -56,6 +58,14 @@
     return (1 - 1 / n) * 100;
   }
 
+  function gaugePct(health) {
+    const n = finiteHealth(health);
+    if (n == null) return 0;
+    if (n <= GAUGE_MIN) return 0;
+    if (n >= GAUGE_MAX) return 100;
+    return ((n - GAUGE_MIN) / (GAUGE_MAX - GAUGE_MIN)) * 100;
+  }
+
   function worstLoan(rows) {
     const loans = (rows || []).filter((item) => item && item.debt && finiteHealth(item.health_factor) != null);
     if (!loans.length) return null;
@@ -66,12 +76,15 @@
     WATCH,
     HIGH,
     URGENT,
+    GAUGE_MIN,
+    GAUGE_MAX,
     finiteHealth,
     bandFor,
     toneFor,
     statusLabel,
     liquidationLabel,
     liquidationRoomPct,
+    gaugePct,
     worstLoan,
   };
 });

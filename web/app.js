@@ -431,44 +431,53 @@ function healthTone(value) {
   const api = healthApi();
   return api ? api.toneFor(value) : "muted";
 }
-function healthPill(value, text) {
-  return `<span class="pill ${healthTone(value)}">${text}</span>`;
+function healthChip(value, text) {
+  return `<span class="hf-chip ${healthTone(value)}">${text}</span>`;
 }
 function healthStatusBlock(loan, debtRows, showWallet) {
   const api = healthApi();
   if (!debtRows.length) return "";
   if (!loan || !api || api.finiteHealth(loan.health_factor) == null) {
     return `<div class="health-status muted" role="status">
-      <div class="health-lights" aria-hidden="true">
-        <span class="health-light"></span>
-        <span class="health-light"></span>
-        <span class="health-light"></span>
+      <div class="health-top">
+        <span class="health-kicker">Prestito</span>
+        <span class="hf-status muted"><span class="hf-dot"></span>n/d</span>
       </div>
-      <dl class="headline">
-        <dt>Health factor</dt><dd>n/d</dd>
-        <dt>Rischio liquidazione</dt><dd>n/d</dd>
-      </dl>
+      <div class="health-metrics">
+        <div><p class="health-label">Health factor</p><p class="health-value">n/d</p></div>
+        <div><p class="health-label">Rischio liquidazione</p><p class="health-value">n/d</p></div>
+      </div>
     </div>`;
   }
   const value = Number(loan.health_factor);
   const tone = api.toneFor(value);
-  const who = showWallet && loan.label ? `<p class="mini health-wallet">Prestito ${escapeHtml(loan.label)}</p>` : "";
+  const who = showWallet && loan.label ? "Prestito " + escapeHtml(loan.label) : "Prestito";
   const room = formatRoom(api.liquidationRoomPct(value));
-  const roomText = room ? " · " + room : "";
+  const gauge = Math.max(0, Math.min(100, api.gaugePct(value)));
   return `<div class="health-status ${tone}" role="status">
-    <div class="health-lights" aria-hidden="true">
-      <span class="health-light ok${tone === "ok" ? " on" : ""}"></span>
-      <span class="health-light warn${tone === "warn" ? " on" : ""}"></span>
-      <span class="health-light bad${tone === "bad" ? " on" : ""}"></span>
+    <div class="health-top">
+      <span class="health-kicker">${who}</span>
+      <span class="hf-status ${tone}"><span class="hf-dot"></span>${escapeHtml(api.statusLabel(value))}</span>
     </div>
-    <div>
-      <dl class="headline">
-        <dt>Health factor</dt>
-        <dd>${healthPill(value, formatHealth(value) + " · " + escapeHtml(api.statusLabel(value)))}</dd>
-        <dt>Rischio liquidazione</dt>
-        <dd>${healthPill(value, escapeHtml(api.liquidationLabel(value)) + roomText)}</dd>
-      </dl>
-      ${who}
+    <div class="health-metrics">
+      <div>
+        <p class="health-label">Health factor</p>
+        <p class="health-value ${tone}">${formatHealth(value)}</p>
+      </div>
+      <div>
+        <p class="health-label">Rischio liquidazione</p>
+        <p class="health-value ${tone}">${escapeHtml(api.liquidationLabel(value))}</p>
+        ${room ? `<p class="health-sub">Margine ${room}</p>` : ""}
+      </div>
+    </div>
+    <div class="hf-gauge" aria-hidden="true">
+      <span class="hf-gauge-marker ${tone}" style="left:${gauge.toFixed(2)}%"></span>
+    </div>
+    <div class="hf-gauge-scale" aria-hidden="true">
+      <span style="left:0%">1,0</span>
+      <span style="left:30%">1,6</span>
+      <span style="left:50%">2,0</span>
+      <span style="left:100%">3+</span>
     </div>
   </div>`;
 }
@@ -586,7 +595,7 @@ function renderMetrics(data) {
           <tbody>
             ${splitRow("Stablecoin", stable, base)}
             ${splitRow("ETH", eth, base)}
-            ${debtRows.length ? splitRow("Debito Aave", debt, base, debtClass) : ""}
+            ${debtRows.length ? splitRow(debtClass && health ? `Debito Aave ${healthChip(health.health_factor, formatHealth(health.health_factor))}` : "Debito Aave", debt, base, debtClass) : ""}
           </tbody>
         </table>
       </div>
@@ -929,7 +938,7 @@ function positionTable(title, rows) {
     const hf = p.debt && api ? api.finiteHealth(p.health_factor) : null;
     const protocol = hf == null
       ? escapeHtml(p.protocol || "")
-      : `${escapeHtml(p.protocol || "")} ${healthPill(hf, "HF " + formatHealth(hf) + " · " + escapeHtml(api.liquidationLabel(hf)))}`;
+      : `${escapeHtml(p.protocol || "")} ${healthChip(hf, "HF " + formatHealth(hf))}`;
     return `<tr class="${hf == null ? "" : "health-" + healthTone(hf)}">
       <td>${protocol}</td>
       <td>${escapeHtml(p.asset || "")}</td>
