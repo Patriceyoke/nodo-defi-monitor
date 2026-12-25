@@ -542,6 +542,10 @@ def ensure_storage() -> None:
               section TEXT
             );
             CREATE INDEX IF NOT EXISTS card_tx_card_month ON card_tx(card_id, month);
+            CREATE TABLE IF NOT EXISTS urgent_seen (
+              item_key TEXT PRIMARY KEY,
+              seen_on TEXT NOT NULL
+            );
             """
         )
         _add_columns(conn, "card_months", ("opening", "money_in", "money_out", "closing"))
@@ -1205,6 +1209,79 @@ def section_items(section: str) -> list[dict]:
         views = [_present(item, today) for item in _load(conn) if item["section"] == section]
     views.sort(key=_sort_key)
     return views
+
+
+def badge_label(count: int) -> str:
+    """Nav badge text. Zero stays empty so the tab shows no badge."""
+    if count <= 0:
+        return ""
+    if count > 9:
+        return "9+"
+    return str(count)
+
+
+def urgent_keys(section: str, today: date | None = None) -> list[str]:
+    """Unresolved red items on a deadline tab. Amber, green, and Spese never count."""
+    if section not in SECTIONS:
+        return []
+    today = today or today_bkk()
+    keys: list[str] = []
+    with _db_lock() as conn:
+        views = [_present(item, today) for item in _load(conn) if item["section"] == section]
+        keys.extend(
+            f"item:{view['id']}"
+            for view in views
+            if not view["done"] and view["color"] == "red"
+        )
+        if section == "garage":
+            import vehicles
+
+            for row in conn.execute("SELECT external_id, odometer_km FROM vehicles").fetchall():
+                jobs = conn.execute(
+                    "SELECT * FROM vehicle_jobs WHERE vehicle_id = ? AND kind = 'open'",
+                    (row["external_id"],),
+                ).fetchall()
+                for job in jobs:
+                    opened = vehicles._open_from_row(job, row["odometer_km"], today)
+                    if opened["color"] == "red":
+                        keys.append(f"job:{opened['id']}")
+    return keys
+
+
+def _seen_today(conn: sqlite3.Connection, today: date) -> set[str]:
+    stamp = today.isoformat()
+    rows = conn.execute("SELECT item_key FROM urgent_seen WHERE seen_on = ?", (stamp,)).fetchall()
+    return {row["item_key"] for row in rows}
+
+
+def nav_badge_counts(today: date | None = None) -> dict[str, int]:
+    """Unseen urgent counts for the bottom tabs. Spese is always zero."""
+    today = today or today_bkk()
+    with _db_lock() as conn:
+        seen = _seen_today(conn, today)
+    counts = {"spese": 0}
+    for section in SECTIONS:
+        counts[section] = sum(1 for key in urgent_keys(section, today) if key not in seen)
+    return counts
+
+
+def mark_section_seen(section: str, today: date | None = None) -> None:
+    """Opening a deadline tab marks its current red items seen for this Bangkok day."""
+    if section not in SECTIONS:
+        return
+    today = today or today_bkk()
+    stamp = today.isoformat()
+    keys = urgent_keys(section, today)
+    with _db_lock() as conn:
+        conn.execute("DELETE FROM urgent_seen WHERE seen_on < ?", (stamp,))
+        for key in keys:
+            conn.execute(
+                """
+                INSERT INTO urgent_seen (item_key, seen_on) VALUES (?, ?)
+                ON CONFLICT(item_key) DO UPDATE SET seen_on = excluded.seen_on
+                """,
+                (key, stamp),
+            )
 
 
 def get_item(item_id: str) -> dict | None:

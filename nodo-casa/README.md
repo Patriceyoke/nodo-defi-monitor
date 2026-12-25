@@ -10,11 +10,13 @@ Altrimenti, sull'Umbrel: **App Store → tre puntini → Community App Stores** 
 
 Poi installa **Casa Viale** (id `nodo-casa`, porta 8795).
 
-Umbrel scarica `ghcr.io/patriceyoke/nodo-casa:1.4.1`. Il proxy punta al contenitore `nodo-casa_web_1`.
+Umbrel scarica `ghcr.io/patriceyoke/nodo-casa:1.4.2`. Il proxy punta al contenitore `nodo-casa_web_1`.
 
 In Garage, sopra le scadenze, c'è il blocco Veicoli. I mezzi e i lavori arrivano da `POST /api/vehicles/import` (stesso controllo di `POST /api/import`). Il database nasce vuoto: nel repository non ci sono targhe, nomi, km o officine.
 
 Dopo «Segna pagato» o «Segna fatto», le scadenze non mensili passano alla data successiva. Un rincaro oltre la soglia (di solito +15%) compare in home. La home elenca anche, entro 90 giorni, il visto, il rapporto dei 90 giorni e i documenti in scadenza. Spese mostra le categorie in baht e, accanto, ogni carta nella sua valuta. Baht e dollari non si sommano. Le ultime quattro cifre restano nel database per il confronto degli estratti, e non compaiono nelle pagine né in `GET /api/export`.
+
+Sulla barra in basso, Casa, Garage, Documenti e Visto mostrano un pallino rosso con il numero delle voci ancora aperte e in rosso (entro 7 giorni, oppure già scadute). Giallo e verde non contano. Spese non ha mai il pallino. Il pallino sparisce quando si apre quella scheda, per il resto del giorno in Asia/Bangkok. Se il giorno dopo la voce è ancora da pagare o da fare, il pallino ricompare. Una voce nuova che diventa rossa nello stesso giorno fa ricomparire il pallino. La home `/` non segna le schede come lette. Lo stato letto sta in `casa.db` e resta dopo il ricaricamento.
 
 ## Dati
 
