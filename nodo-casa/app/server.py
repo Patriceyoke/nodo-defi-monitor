@@ -95,12 +95,28 @@ def esc(value) -> str:
     )
 
 
+def _nav_badge(count: int) -> str:
+    label = logic.badge_label(count)
+    if not label:
+        return ""
+    return f'<span class="nav-badge">{esc(label)}</span>'
+
+
 def layout(heading: str, body: str, active: str) -> str:
+    badges = logic.nav_badge_counts()
     links = []
     for sid, name in logic.NAV:
         current = ' aria-current="page"' if sid == active else ""
+        count = 0 if sid == "spese" else int(badges.get(sid, 0) or 0)
+        badge = _nav_badge(count)
+        aria = ""
+        if count > 0:
+            word = "urgente" if count == 1 else "urgenti"
+            aria = f' aria-label="{esc(name)}, {count} {word}"'
         links.append(
-            f'<a href="/{sid}"{current}>{ICONS[sid]}<span>{esc(name)}</span></a>'
+            f'<a href="/{sid}"{current}{aria}>'
+            f'<span class="nav-icon">{ICONS[sid]}{badge}</span>'
+            f"<span>{esc(name)}</span></a>"
         )
     wrap_class = "wrap wrap-spese" if active == "spese" else "wrap"
     body_class = ' class="spese-body"' if active == "spese" else ""
@@ -1378,7 +1394,9 @@ class Handler(BaseHTTPRequestHandler):
             self._html(200, page_vehicle(detail))
             return
         if path.strip("/") in logic.SECTIONS:
-            self._html(200, page_section(path.strip("/")))
+            section = path.strip("/")
+            logic.mark_section_seen(section)
+            self._html(200, page_section(section))
             return
         if path.startswith("/voce/"):
             rest = path.removeprefix("/voce/")

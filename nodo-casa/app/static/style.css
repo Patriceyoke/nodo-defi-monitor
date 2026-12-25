@@ -504,6 +504,32 @@ nav a[aria-current="page"] { color: #1e6b45; }
 
 nav svg { width: 1.6rem; height: 1.6rem; }
 
+nav .nav-icon {
+  position: relative;
+  display: inline-flex;
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+nav .nav-badge {
+  position: absolute;
+  top: -0.42rem;
+  right: -0.62rem;
+  min-width: 1.12rem;
+  height: 1.12rem;
+  padding: 0 0.26rem;
+  border-radius: 999px;
+  background: #e11d2e;
+  color: #fff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.12rem;
+  letter-spacing: -0.02em;
+  text-align: center;
+  box-shadow: 0 0 0 2px #fffdf9;
+  pointer-events: none;
+}
+
 a:focus, button:focus {
   outline: 3px solid #1e6b45;
   outline-offset: 3px;
