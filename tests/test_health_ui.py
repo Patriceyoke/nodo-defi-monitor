@@ -5,6 +5,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from app.ntfy import band_for
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +36,7 @@ def test_js_bands_match_the_phone_alert_cuts():
           status: health.statusLabel(value),
           liquidation: health.liquidationLabel(value),
           room: health.liquidationRoomPct(value),
+          gauge: health.gaugePct(value),
         }))));
         """
         % json.dumps(samples)
@@ -54,6 +57,22 @@ def test_js_bands_match_the_phone_alert_cuts():
     assert by_value[2.0]["room"] == 50
     assert by_value[1.05]["room"] > 0
     assert by_value[0.9]["room"] == 0
+    assert by_value[0.9]["gauge"] == 0
+    assert by_value[2.0]["gauge"] == pytest.approx(50)
+    assert by_value[2.4]["gauge"] == pytest.approx(70)
+    result = _run(
+        """
+        const health = require("./web/health.js");
+        console.log(JSON.stringify({
+          low: health.gaugePct(1.0),
+          high: health.gaugePct(5.4),
+          mid: health.gaugePct(1.6),
+        }));
+        """
+    )
+    assert result["low"] == 0
+    assert result["high"] == 100
+    assert result["mid"] == pytest.approx(30)
 
 
 def test_worst_loan_is_the_lowest_health_factor():
@@ -88,8 +107,12 @@ def test_dashboard_uses_the_shared_health_colors():
     assert "NodoHealth" in script
     assert "Rischio liquidazione" in script
     assert "health-status" in script
+    assert "hf-gauge" in script
+    assert "Margine" in script
+    assert "health-lights" not in script
     assert "< 1.5" not in script
     assert ".health-status.ok" in css
     assert ".health-status.warn" in css
     assert ".health-status.bad" in css
-    assert ".health-light" in css
+    assert ".hf-gauge" in css
+    assert ".health-light" not in css
