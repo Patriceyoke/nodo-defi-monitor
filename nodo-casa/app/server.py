@@ -103,6 +103,7 @@ def layout(heading: str, body: str, active: str) -> str:
             f'<a href="/{sid}"{current}>{ICONS[sid]}<span>{esc(name)}</span></a>'
         )
     wrap_class = "wrap wrap-spese" if active == "spese" else "wrap"
+    body_class = ' class="spese-body"' if active == "spese" else ""
     return f"""<!DOCTYPE html>
 <html lang="it">
 <head>
@@ -112,7 +113,7 @@ def layout(heading: str, body: str, active: str) -> str:
 <title>{esc(heading)}</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body{body_class}>
 <div class="{wrap_class}">
 <header><a href="/">Casa Viale</a></header>
 {body}
@@ -177,13 +178,14 @@ def bar_rows(slices: list[dict]) -> str:
         width = max(4, float(item["amount_thb"]) / peak * 100)
         color = CHART_COLORS.get(item["id"], "#1e6b45")
         rows.append(
-            "<div class=\"bar-row\">"
-            f"<span>{esc(item['label'])}</span>"
-            f"<span class=\"bar\"><span style=\"width:{width:.1f}%;background:{color}\"></span></span>"
-            f"<strong>{esc(logic.format_baht(item['amount_thb']))}</strong>"
+            '<div class="bar-row envelope">'
+            f'<span class="envelope-tab" style="background:{color}"></span>'
+            f'<span class="cat-name">{esc(item["label"])}</span>'
+            f'<strong class="cat-meta">{esc(logic.format_baht(item["amount_thb"]))}</strong>'
+            f'<span class="bar"><span style="width:{width:.1f}%;background:{color}"></span></span>'
             "</div>"
         )
-    return "".join(rows)
+    return f'<div class="envelope-stack">{"".join(rows)}</div>'
 
 
 def page_home(periodo: str = "mese", with_cards: bool = False) -> str:
@@ -618,7 +620,7 @@ def _spese_toggles(periodo: str, with_cards: bool, anno: str = "") -> str:
     card_label = "Senza carte" if with_cards else "Con carte"
     extra = f"&amp;anno={esc(anno)}" if periodo == "mesi" and anno else ""
     return (
-        '<p class="toggle">'
+        '<p class="toggle spese-toggle">'
         f'<a class="{"on" if periodo == "mese" else ""}" href="/spese?periodo=mese&amp;carte={carte_flag}">Mese scorso</a>'
         f'<a class="{"on" if periodo == "anno" else ""}" href="/spese?periodo=anno&amp;carte={carte_flag}">Quest\'anno</a>'
         f'<a class="{"on" if periodo == "mesi" else ""}" href="/spese?periodo=mesi&amp;carte={carte_flag}">Per mese</a>'
@@ -744,7 +746,7 @@ def _mesi_rank(series: dict) -> str:
             detail.append(f'<p class="sub mesi-top">Sulle carte: {words}</p>')
         hot = " hot" if row["month"] == series["peak"] else ""
         rows.append(
-            f'<details class="mese-row{hot}"><summary>'
+            f'<details class="mese-row envelope{hot}"><summary>'
             f'<span class="mese-pos">{position}</span>'
             '<span class="mese-main">'
             f'<span class="cat-top"><span class="cat-name">{esc(_month_name(row["month"], True))}{tags}</span>'
@@ -786,13 +788,14 @@ def _mesi_block(series: dict, with_cards: bool) -> str:
     if series.get("average") is not None and len(series["months"]) > 1:
         legend += '<span><i class="swatch dash"></i>Media</span>'
     return (
-        '<section class="mesi-block">'
+        '<section class="mesi-block envelope-tray">'
+        f'<p class="currency-kicker">{esc(CURRENCY_TITLES.get(currency, currency))}</p>'
         f'<h2>Mese per mese · {esc(CURRENCY_TITLES.get(currency, currency))}</h2>'
         f'<div class="mesi-stats">{tiles}</div>'
         f'{_mesi_chart(series)}'
         f'<p class="legend">{legend}</p>'
         '<h3>Dal più alto al più basso</h3>'
-        f'{_mesi_rank(series)}'
+        f'<div class="envelope-stack">{_mesi_rank(series)}</div>'
         "</section>"
     )
 
@@ -808,6 +811,35 @@ def _mesi_chips(data: dict, with_cards: bool) -> str:
         on = " on" if data["anno"] == year else ""
         chips.append(f'<a class="chip{on}" href="/spese?periodo=mesi&amp;carte={carte}&amp;anno={esc(year)}">{esc(year)}</a>')
     return f'<p class="chips">{"".join(chips)}</p>'
+
+
+def _spese_summary_html(periodo: str, spese: dict, with_cards: bool) -> str:
+    """Period totals already on the page, one envelope per currency. Never mixes baht and dollars."""
+    period_label = "Mese scorso" if periodo == "mese" else "Quest'anno"
+    tiles = []
+    if spese.get("total_thb"):
+        tiles.append(
+            '<div class="envelope summary-envelope">'
+            '<span class="envelope-tab" style="background:#1e6b45"></span>'
+            '<span class="sub">Scadenze · Baht</span>'
+            f'<strong>{esc(logic.format_baht(spese["total_thb"]))}</strong>'
+            f'<span class="sub">{esc(period_label)}</span>'
+            "</div>"
+        )
+    if with_cards:
+        for line in spese.get("card_lines") or []:
+            currency = str(line.get("currency") or "THB").upper()
+            tiles.append(
+                '<div class="envelope summary-envelope">'
+                f'<span class="envelope-tab" style="background:{"#7a2e0e" if currency == "THB" else "#1d4e89"}"></span>'
+                f'<span class="sub">{esc(line.get("name") or "")} · {esc(CURRENCY_TITLES.get(currency, currency))}</span>'
+                f'<strong>{esc(line.get("display") or "")}</strong>'
+                f'<span class="sub">{esc(period_label)}</span>'
+                "</div>"
+            )
+    if not tiles:
+        return ""
+    return f'<div class="spese-summary">{"".join(tiles)}</div>'
 
 
 def page_spese_mesi(with_cards: bool = True, anno: str = "") -> str:
@@ -836,7 +868,7 @@ def _card_tiles_html(cards: list, shown: dict) -> str:
     for card in cards:
         current = shown.get((card["id"], card["currency"]), "") or "—"
         tiles.append(
-            f'<a class="card-tile" href="/carte/{esc(card["id"])}">'
+            f'<a class="card-tile envelope" href="/carte/{esc(card["id"])}">'
             f'<strong class="card-tile-name">{esc(card["name"])}</strong>'
             f'<span class="sub">{esc(card["kind"])} · {esc(card["currency"])}</span>'
             f'<span class="card-tile-amount">{esc(current)}</span>'
@@ -871,7 +903,11 @@ def _currency_columns_html(periodo: str, charts: list, analysis: list, tiles_by_
         inner = tiles + _out_charts_html(periodo, chart) + _analysis_html(ana)
         if not inner:
             continue
-        cols.append(f'<div class="currency-col">{inner}</div>')
+        title = CURRENCY_TITLES.get(currency, currency)
+        cols.append(
+            f'<div class="currency-col" data-currency="{esc(currency)}">'
+            f'<p class="currency-kicker">{esc(title)}</p>{inner}</div>'
+        )
     if not cols:
         return ""
     return f'<div class="currency-grid">{"".join(cols)}</div>'
@@ -919,6 +955,7 @@ def page_spese(periodo: str = "mese", with_cards: bool = True, anno: str = "") -
     body = (
         '<article class="card spese-page"><h1>Spese</h1>'
         f"{_spese_toggles(periodo, with_cards)}"
+        f"{_spese_summary_html(periodo, spese, with_cards)}"
         f"{categories}{cards_block}"
         "</article>"
     )
@@ -945,16 +982,19 @@ def _out_charts_html(periodo: str, charts: list) -> str:
                 f'<span><i class="swatch" style="background:{esc(color)}"></i>{esc(bar["category"])}</span>'
             )
             rows.append(
-                f'<a class="cat-row" href="{esc(href)}">'
+                f'<a class="cat-row envelope" href="{esc(href)}">'
+                f'<span class="envelope-tab" style="background:{esc(color)}"></span>'
                 f'<span class="cat-top"><span class="cat-name">{esc(bar["category"])}</span>'
-                f'<span class="cat-meta">{int(bar["percent"])}% · {esc(bar.get("amount") or "")}</span></span>'
-                f'<span class="bar"><span style="width:{width}%;background:{esc(color)}"></span></span>'
+                f'<span class="cat-meta">{esc(bar.get("amount") or "")}</span></span>'
+                f'<span class="envelope-foot"><span class="bar"><span style="width:{width}%;background:{esc(color)}"></span></span>'
+                f'<span class="cat-share">{int(bar["percent"])}%</span></span>'
                 "</a>"
             )
         if rows:
             blocks.append(
                 f'<section class="cat-block"><h3>Categorie {esc(chart["currency"])}</h3>'
-                f'<p class="legend">{"".join(legend)}</p>{"".join(rows)}</section>'
+                f'<p class="legend">{"".join(legend)}</p>'
+                f'<div class="envelope-stack">{"".join(rows)}</div></section>'
             )
     return "".join(blocks)
 
@@ -967,13 +1007,14 @@ def _amount_bars(title: str, rows: list[dict], label_key: str, amount_key: str, 
     for row in rows:
         width = max(4, float(row.get(amount_key) or 0) / peak * 100)
         lines.append(
-            '<div class="cat-row">'
+            '<div class="cat-row envelope">'
+            f'<span class="envelope-tab" style="background:{esc(color)}"></span>'
             f'<span class="cat-top"><span class="cat-name">{esc(row.get(label_key) or "")}</span>'
             f'<span class="cat-meta">{esc(row.get(text_key) or "")}</span></span>'
             f'<span class="bar"><span style="width:{width:.1f}%;background:{esc(color)}"></span></span>'
             "</div>"
         )
-    return f"<h3>{esc(title)}</h3>{''.join(lines)}"
+    return f'<h3>{esc(title)}</h3><div class="envelope-stack">{"".join(lines)}</div>'
 
 
 def _analysis_html(blocks_in: list) -> str:
@@ -1035,20 +1076,23 @@ def page_card_merchants(periodo: str, currency: str, category: str) -> str:
             if when and not row["date"].startswith(str(logic.today_bkk().year)):
                 when = f"{when} {row['date'][:4]}"
             items.append(
-                "<li>"
+                '<li class="envelope">'
+                f'<span class="envelope-tab" style="background:{esc(color)}"></span>'
                 f'<span class="tx-main"><span class="who">{esc(row["merchant"])}</span>'
-                f'<span class="meta">{esc(when)} · {esc(row["card"])}</span></span>'
+                f'<span class="meta">{esc(when)}</span>'
+                f'<span class="meta">{esc(row["card"])}</span></span>'
                 f'<strong>{esc(row["amount"])}</strong>'
                 "</li>"
             )
-        listing = f'<ul class="tx-list">{"".join(items)}</ul>'
+        listing = f'<ul class="tx-list envelope-stack">{"".join(items)}</ul>'
     else:
         listing = '<p class="quiet-line">Ancora vuoto.</p>'
     body = (
-        '<article class="card">'
+        '<article class="card spese-page spese-detail">'
         f'<p><a class="back" href="/spese?periodo={esc(periodo)}&amp;carte=1">Indietro</a></p>'
         f'<h1><i class="swatch" style="background:{esc(color)}"></i>{esc(category)}</h1>'
-        f'<p class="quiet-line">{esc(currency)}</p>{listing}</article>'
+        f'<p class="currency-kicker">{esc(CURRENCY_TITLES.get(currency, currency))}</p>'
+        f"{listing}</article>"
     )
     return layout(category or "Uscite", body, "spese")
 
@@ -1081,7 +1125,7 @@ def page_card(card: dict) -> str:
     plastic_block = f'<h2>Carte</h2><ul class="history">{plastics}</ul>' if plastics else ""
     history = plastic_block + ("<ul class=\"history\">" + "".join(lines) + "</ul>" if lines else "<p>Ancora vuoto.</p>")
     body = (
-        f'<article class="card"><h1>{esc(card["name"])}</h1>'
+        f'<article class="card spese-page spese-detail"><h1>{esc(card["name"])}</h1>'
         f'<p class="lead">{esc(card["kind"])} · {esc(card["currency"])}</p>{history}'
         '<h2>Modifica</h2>'
         f'<form method="post" action="/carte/{esc(card["id"])}/modifica">'

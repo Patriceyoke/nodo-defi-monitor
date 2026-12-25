@@ -622,3 +622,405 @@ div.job-row + a.button { margin-top: 0; margin-bottom: 1rem; }
   .mesi-stat.hot strong { font-size: 1.5rem; }
   .mesi-chart { max-width: 40rem; }
 }
+
+/* Spese · buste / Actual-style envelopes. Other Casa Viale pages stay as they are. */
+html:has(body.spese-body) {
+  background: #efe6d4;
+}
+
+body.spese-body {
+  background: #efe6d4;
+  color: #14110d;
+  min-height: 100vh;
+}
+
+body.spese-body nav {
+  z-index: 30;
+}
+
+body.spese-body .wrap-spese {
+  max-width: 58rem;
+  padding-top: 1.15rem;
+  padding-bottom: 7.4rem;
+}
+
+body.spese-body header a {
+  color: #14110d;
+}
+
+.spese-page {
+  background: #f7f0e2;
+  border: 1px solid rgba(20, 17, 13, 0.14);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 16px 36px rgba(20, 17, 13, 0.08);
+  padding: 1.2rem 1.05rem 1.35rem;
+}
+
+.spese-kicker {
+  margin: 0 0 0.2rem;
+  color: #5a4630;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.spese-page h1 {
+  font-size: 2.05rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #14110d;
+}
+
+.spese-toggle {
+  gap: 0.45rem;
+  margin: 0.95rem 0 1.05rem;
+}
+
+.spese-toggle a {
+  min-height: 2.55rem;
+  padding: 0.28rem 0.9rem;
+  border-radius: 999px;
+  background: #efe4d0;
+  color: #14110d;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.spese-toggle a.on {
+  background: #14110d;
+  color: #f7f0e2;
+  text-decoration: none;
+}
+
+.spese-toggle a.toggle-side {
+  margin-left: auto;
+  background: transparent;
+  color: #3f3428;
+  border: 1px solid rgba(20, 17, 13, 0.22);
+}
+
+@media (max-width: 420px) {
+  .spese-toggle a {
+    padding: 0.28rem 0.7rem;
+    font-size: 0.95rem;
+  }
+}
+
+.spese-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+  margin: 0.2rem 0 1.05rem;
+}
+
+.summary-envelope {
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-height: 5.35rem;
+  padding: 0.75rem 0.8rem 0.8rem;
+}
+
+.summary-envelope strong {
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #14110d;
+}
+
+.summary-envelope .sub {
+  color: #3f3428;
+  font-size: 0.88rem;
+  font-weight: 750;
+}
+
+.envelope-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0.55rem 0 0.35rem;
+  padding: 0.15rem 0.1rem 0.55rem;
+}
+
+.envelope-stack .envelope {
+  margin: 0 0 -0.22rem;
+}
+
+.envelope-stack .envelope:nth-child(1) { z-index: 8; }
+.envelope-stack .envelope:nth-child(2) { z-index: 7; }
+.envelope-stack .envelope:nth-child(3) { z-index: 6; }
+.envelope-stack .envelope:nth-child(4) { z-index: 5; }
+.envelope-stack .envelope:nth-child(5) { z-index: 4; }
+.envelope-stack .envelope:nth-child(6) { z-index: 3; }
+.envelope-stack .envelope:nth-child(7) { z-index: 2; }
+.envelope-stack .envelope:nth-child(8) { z-index: 1; }
+
+.envelope-stack .envelope:last-child {
+  margin-bottom: 0;
+}
+
+.envelope {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e4c8 100%);
+  border: 1px solid rgba(20, 17, 13, 0.16);
+  border-radius: 16px 16px 12px 12px;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.85) inset,
+    0 10px 18px rgba(20, 17, 13, 0.1);
+  color: #14110d;
+  text-decoration: none;
+}
+
+.envelope-tab {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0.42rem;
+}
+
+a.envelope:active,
+.envelope:active {
+  transform: translateY(1px);
+}
+
+.spese-page .cat-row.envelope,
+.spese-page .bar-row.envelope,
+.spese-detail .tx-list li.envelope {
+  margin: 0;
+  padding: 0.9rem 1rem 1.05rem 1.15rem;
+}
+
+.spese-page .cat-row.envelope .cat-top,
+.spese-page .bar-row.envelope {
+  font-size: 1.12rem;
+}
+
+.spese-page .cat-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-right: 0.45rem;
+  font-size: 1.12rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.spese-page .cat-meta,
+.spese-page .bar-row.envelope strong {
+  flex: 0 0 auto;
+  font-size: 1.22rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #14110d;
+}
+
+.spese-page .cat-top {
+  flex-wrap: wrap;
+  gap: 0.35rem 0.55rem;
+}
+
+.envelope-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.45rem;
+}
+
+.envelope-foot .bar {
+  flex: 1;
+  margin: 0;
+  height: 0.55rem;
+  background: rgba(20, 17, 13, 0.1);
+}
+
+.cat-share {
+  flex: none;
+  min-width: 2.6rem;
+  text-align: right;
+  font-size: 0.95rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #3f3428;
+}
+
+.spese-page .bar-row.envelope {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+}
+
+.spese-page .bar-row.envelope .bar {
+  grid-column: 1 / -1;
+  margin-top: 0.15rem;
+  height: 0.55rem;
+}
+
+.currency-col {
+  background: #eadcc4;
+  border: 1px solid rgba(20, 17, 13, 0.1);
+  border-radius: 22px;
+  padding: 0.95rem 0.85rem 1.05rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.currency-kicker {
+  margin: 0 0 0.15rem;
+  color: #5a4630;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.spese-page .currency-col h3,
+.spese-page .analysis h3,
+.spese-page .cat-block h3 {
+  margin: 0.85rem 0 0.35rem;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #14110d;
+}
+
+.spese-page .legend {
+  color: #3f3428;
+  font-size: 0.88rem;
+}
+
+.spese-page a.card-tile.envelope {
+  min-height: 7.6rem;
+  padding: 1rem 1.05rem 1.05rem;
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e4c8 100%);
+}
+
+.spese-page .card-tile-amount {
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #14110d;
+}
+
+.spese-page .mesi-block.envelope-tray {
+  background: #eadcc4;
+  border-radius: 22px;
+  padding: 0.95rem 0.85rem 1.1rem;
+}
+
+.spese-page .mesi-block + .mesi-block {
+  border-top: 0;
+  margin-top: 1.15rem;
+  padding-top: 0.95rem;
+}
+
+.spese-page .mesi-stat {
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e4c8 100%);
+  border-color: rgba(20, 17, 13, 0.14);
+  box-shadow: 0 8px 16px rgba(20, 17, 13, 0.08);
+}
+
+.spese-page .mesi-stat strong {
+  color: #14110d;
+}
+
+.spese-page .mese-row.envelope {
+  margin: 0;
+  background: linear-gradient(180deg, #fffaf0 0%, #f3e4c8 100%);
+  border-color: rgba(20, 17, 13, 0.16);
+  box-shadow: 0 8px 16px rgba(20, 17, 13, 0.08);
+}
+
+.spese-page .mese-row .cat-name,
+.spese-page .mese-row .cat-meta {
+  font-weight: 800;
+}
+
+.spese-page .chip {
+  background: #fffaf0;
+  border-color: rgba(20, 17, 13, 0.18);
+  color: #14110d;
+}
+
+.spese-page .chip.on {
+  background: #14110d;
+  border-color: #14110d;
+  color: #f7f0e2;
+}
+
+.spese-detail .tx-list {
+  margin-top: 0.85rem;
+}
+
+.spese-detail .tx-list li.envelope {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 0;
+  padding: 0.95rem 1rem 0.95rem 1.15rem;
+}
+
+.spese-detail .tx-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.spese-detail .tx-list .who {
+  font-size: 1.08rem;
+  font-weight: 800;
+}
+
+.spese-detail .tx-list .meta {
+  color: #3f3428;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.spese-detail .tx-list strong {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #14110d;
+}
+
+.spese-detail h1 {
+  font-size: 1.85rem;
+}
+
+.spese-page .donut {
+  width: 10.5rem;
+  height: 10.5rem;
+}
+
+.spese-page .quiet-line {
+  color: #3f3428;
+  font-weight: 650;
+}
+
+.spese-page .analysis .cat-top {
+  flex-wrap: wrap;
+}
+
+.spese-page .analysis .cat-name {
+  flex: 1 1 7.5rem;
+}
+
+.spese-page .analysis .cat-meta {
+  font-size: 1.05rem;
+}
+
+@media (min-width: 720px) {
+  .spese-summary {
+    grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
+  }
+
+  .summary-envelope strong {
+    font-size: 1.7rem;
+  }
+
+  .spese-page {
+    padding: 1.4rem 1.35rem 1.55rem;
+  }
+}
