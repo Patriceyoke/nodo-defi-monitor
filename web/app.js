@@ -407,15 +407,70 @@ function groupIncome(rows) {
   const year = rows.reduce((sum, row) => sum + ((Number(row.usd) || 0) * (Number(row.apy) || 0) / 100), 0);
   return { usd, year, month: year / 12, apy: usd ? (year / usd) * 100 : 0 };
 }
-function splitRow(label, stats, total) {
+function splitRow(label, stats, total, klass) {
   const share = total > 0 ? pct((stats.usd / total) * 100) : "–";
-  return `<tr>
+  return `<tr class="${klass || ""}">
     <th scope="row">${label}</th>
     <td class="num">${money(stats.usd)}</td>
     <td class="num">${share}</td>
     <td class="num">${pct(stats.apy)}</td>
     <td class="num">${money(stats.month)}</td>
   </tr>`;
+}
+function healthApi() {
+  return window.NodoHealth || null;
+}
+function formatHealth(value) {
+  return Number(value).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function formatRoom(pctValue) {
+  if (pctValue == null || !Number.isFinite(Number(pctValue))) return "";
+  return Math.round(Number(pctValue)).toLocaleString("it-IT") + "%";
+}
+function healthTone(value) {
+  const api = healthApi();
+  return api ? api.toneFor(value) : "muted";
+}
+function healthPill(value, text) {
+  return `<span class="pill ${healthTone(value)}">${text}</span>`;
+}
+function healthStatusBlock(loan, debtRows, showWallet) {
+  const api = healthApi();
+  if (!debtRows.length) return "";
+  if (!loan || !api || api.finiteHealth(loan.health_factor) == null) {
+    return `<div class="health-status muted" role="status">
+      <div class="health-lights" aria-hidden="true">
+        <span class="health-light"></span>
+        <span class="health-light"></span>
+        <span class="health-light"></span>
+      </div>
+      <dl class="headline">
+        <dt>Health factor</dt><dd>n/d</dd>
+        <dt>Rischio liquidazione</dt><dd>n/d</dd>
+      </dl>
+    </div>`;
+  }
+  const value = Number(loan.health_factor);
+  const tone = api.toneFor(value);
+  const who = showWallet && loan.label ? `<p class="mini health-wallet">Prestito ${escapeHtml(loan.label)}</p>` : "";
+  const room = formatRoom(api.liquidationRoomPct(value));
+  const roomText = room ? " · " + room : "";
+  return `<div class="health-status ${tone}" role="status">
+    <div class="health-lights" aria-hidden="true">
+      <span class="health-light ok${tone === "ok" ? " on" : ""}"></span>
+      <span class="health-light warn${tone === "warn" ? " on" : ""}"></span>
+      <span class="health-light bad${tone === "bad" ? " on" : ""}"></span>
+    </div>
+    <div>
+      <dl class="headline">
+        <dt>Health factor</dt>
+        <dd>${healthPill(value, formatHealth(value) + " · " + escapeHtml(api.statusLabel(value)))}</dd>
+        <dt>Rischio liquidazione</dt>
+        <dd>${healthPill(value, escapeHtml(api.liquidationLabel(value)) + roomText)}</dd>
+      </dl>
+      ${who}
+    </div>
+  </div>`;
 }
 function walletKey(row) {
   return (row.owner || "") + "::" + (row.label || "Portafoglio");
@@ -495,15 +550,16 @@ function renderMetrics(data) {
   const eth = groupIncome(assets.filter((item) => assetKind(item.asset) === "eth"));
   const debt = groupIncome(debtRows);
   const base = total || (stable.usd + eth.usd + debt.usd);
-  const health = debtRows
+  const api = healthApi();
+  const health = api ? api.worstLoan(debtRows) : debtRows
     .filter((item) => item.health_factor != null && Number.isFinite(Number(item.health_factor)))
     .sort((a, b) => Number(a.health_factor) - Number(b.health_factor))[0];
-  const healthText = health
-    ? Number(health.health_factor).toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-      + (state.wallet ? "" : " · " + escapeHtml(health.label || ""))
-    : "";
-  const healthLine = health
-    ? `<dt>Health factor</dt><dd>${Number(health.health_factor) < 1.5 ? `<span class="pill bad">${healthText}</span>` : healthText}</dd>`
+  const healthBlock = healthStatusBlock(health, debtRows, !state.wallet);
+  const healthClass = health && api && api.finiteHealth(health.health_factor) != null
+    ? " health-" + api.toneFor(health.health_factor)
+    : (debtRows.length ? " health-muted" : "");
+  const debtClass = health && api && api.finiteHealth(health.health_factor) != null
+    ? "health-" + api.toneFor(health.health_factor)
     : "";
   const side = !state.wallet && state.owner === "tutti"
     ? `<dl class="headline">
@@ -511,14 +567,14 @@ function renderMetrics(data) {
         <dt>Moglie</dt><dd>${money((totals.moglie || {}).total_usd || 0)}</dd>
       </dl>`
     : "";
-  box.innerHTML = `<article class="owner-card sum">
+  box.innerHTML = `<article class="owner-card sum${healthClass}">
       <h3>${escapeHtml(title)}</h3>
       <p class="total-label">Totale</p>
       <p class="figure">${money(total)}</p>
+      ${healthBlock}
       <dl class="headline">
         <dt>Reddito mensile</dt><dd>${money(year / 12)}</dd>
         <dt>APY ponderato</dt><dd>${apyValue == null ? "–" : pct(apyValue)}</dd>
-        ${healthLine}
       </dl>
       ${side}
       <div class="table-scroll">
@@ -530,7 +586,7 @@ function renderMetrics(data) {
           <tbody>
             ${splitRow("Stablecoin", stable, base)}
             ${splitRow("ETH", eth, base)}
-            ${debtRows.length ? splitRow("Debito Aave", debt, base) : ""}
+            ${debtRows.length ? splitRow("Debito Aave", debt, base, debtClass) : ""}
           </tbody>
         </table>
       </div>
@@ -869,8 +925,13 @@ function positionTable(title, rows) {
   const totals = groupIncome(rows);
   const body = rows.length ? rows.map((p) => {
     const income = incomeAmounts(p);
-    return `<tr>
-      <td>${escapeHtml(p.protocol || "")}</td>
+    const api = healthApi();
+    const hf = p.debt && api ? api.finiteHealth(p.health_factor) : null;
+    const protocol = hf == null
+      ? escapeHtml(p.protocol || "")
+      : `${escapeHtml(p.protocol || "")} ${healthPill(hf, "HF " + formatHealth(hf) + " · " + escapeHtml(api.liquidationLabel(hf)))}`;
+    return `<tr class="${hf == null ? "" : "health-" + healthTone(hf)}">
+      <td>${protocol}</td>
       <td>${escapeHtml(p.asset || "")}</td>
       <td class="num">${p.usd == null ? "n/d" : money(p.usd)}</td>
       <td class="num">${p.apy == null ? "–" : pct(p.apy)}</td>

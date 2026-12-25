@@ -2,7 +2,7 @@ manifestVersion: 1
 id: nodo-defi-monitor
 category: finance
 name: Monitor DeFi
-version: "0.8.6"
+version: "0.8.7"
 tagline: "Tieni d'occhio la DeFi in sola lettura, divisa tra Io e Moglie"
 icon: https://raw.githubusercontent.com/Patriceyoke/nodo-defi-monitor/main/nodo-defi-monitor/icon.png
 description: >-
@@ -41,7 +41,7 @@ description: >-
   controlla anche USDC e USDT sotto un dollaro, stETH, la liquidità di Fluid
   e il Core Hub di Aave V4.
 releaseNotes: >-
-  0.8.6: i vault Ether.fi Liquid (liquidETH, liquidUSD, liquidBTC) ora mostrano il loro yield da DefiLlama, che prima mancava. Aggiorna l'app, non disinstallarla: il database resta.
+  0.8.7: health factor e rischio di liquidazione del debito usano i colori verde, arancio e rosso, con le stesse soglie degli avvisi (2.0, 1.6 e 1.3). Appena apri l'app vedi subito se il prestito è a posto. Aggiorna l'app, non disinstallarla: il database resta.
 developer: Nodo
 website: https://github.com/Patriceyoke/nodo-defi-monitor
 dependencies: []
