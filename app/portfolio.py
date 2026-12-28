@@ -292,8 +292,12 @@ def consistency_notes(
     return notes
 
 
-def history_snapshot(positions: list[dict[str, Any]]) -> dict[str, Any]:
-    """Hourly row: totals, per wallet, and each position's amount (not only dollars)."""
+def history_snapshot(positions: list[dict[str, Any]], eth_usd: float | None = None) -> dict[str, Any]:
+    """Hourly row: totals, per wallet, and each position's amount (not only dollars).
+
+    ``eth_usd`` is saved so the yield of exchange-rate staking tokens can be
+    measured in ETH even when no ETH-pegged position is held.
+    """
     summary = stats(positions)
     wallets: dict[tuple[str, str], dict[str, Any]] = {}
     packed: list[dict[str, Any]] = []
@@ -315,7 +319,9 @@ def history_snapshot(positions: list[dict[str, Any]]) -> dict[str, Any]:
             "amount": float(row.get("amount") or 0),
             "chain": row.get("chain") or "",
         })
-    return {
+        if row.get("debt"):
+            packed[-1]["debt"] = True
+    snapshot = {
         "defi_usd": summary["defi_usd"] + summary["wallet_usd"],
         "year_usd": summary["year_usd"],
         "wapy": summary["wapy"],
@@ -326,6 +332,10 @@ def history_snapshot(positions: list[dict[str, Any]]) -> dict[str, Any]:
         ],
         "positions": packed,
     }
+    price = float(eth_usd or 0)
+    if price > 0:
+        snapshot["eth_usd"] = round(price, 6)
+    return snapshot
 
 
 def position_summary(positions: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
@@ -770,7 +780,10 @@ async def _refresh_locked(fresh_nfts: bool = False) -> dict[str, Any]:
         ens_alerts = ens.alerts_for(ens_names)
 
         def hist_payload(owner_name: str) -> dict[str, Any]:
-            return history_snapshot([p for p in positions if filter_owner(owner_name, p["owner"])])
+            return history_snapshot(
+                [p for p in positions if filter_owner(owner_name, p["owner"])],
+                eth_usd=eth_price,
+            )
 
         created_flows: list[dict[str, Any]] = []
         if evm_wallets and not positions:

@@ -531,3 +531,7 @@ form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   html { scroll-behavior: auto; }
   .btn:hover { transform: none; }
 }
+
+.yield-breakdown { margin-top: 12px; }
+.yield-breakdown-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.yield-breakdown-list li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.18); font-size: 14px; }

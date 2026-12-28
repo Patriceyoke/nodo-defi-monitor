@@ -771,12 +771,33 @@ function renderYield(data) {
   if (note) note.textContent = "Stima. " + scope.note;
   if (!host) return;
   const cards = [{ month: "Questo mese", usd: scope.current, current: true }].concat(scope.months || []);
+  renderYieldBreakdown(data);
   host.innerHTML = cards.map((item) => `
     <article class="yield-card">
       <div class="label">${escapeHtml(item.current ? "Questo mese" : monthName(item.month))}</div>
       <div class="value">${money(item.usd || 0)}</div>
       <p class="mini">stima</p>
     </article>`).join("");
+}
+function renderYieldBreakdown(data) {
+  const host = $("#yield-breakdown");
+  if (!host) return;
+  const pack = data.realized_yield || {};
+  let rows = pack.by_position || [];
+  if (state.wallet) rows = rows.filter((row) => row.wallet_id === state.wallet);
+  else if (state.owner !== "tutti") rows = rows.filter((row) => row.owner === state.owner);
+  rows = rows.filter((row) => Number(row.current_month_usd) > 0);
+  if (!rows.length) {
+    host.innerHTML = "";
+    host.classList.add("hidden");
+    return;
+  }
+  host.classList.remove("hidden");
+  const items = rows.map((row) => {
+    const name = [row.label, row.protocol, row.asset].filter(Boolean).join(" · ");
+    return "<li><span>" + escapeHtml(name) + "</span><span>" + money(row.current_month_usd || 0) + "</span></li>";
+  }).join("");
+  host.innerHTML = "<p class=\"mini\">Questo mese, per posizione</p><ul class=\"yield-breakdown-list\">" + items + "</ul>";
 }
 function trendOwner() {
   return window.NodoScope.historyOwner(state);
